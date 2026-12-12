@@ -19,7 +19,7 @@ function tools(source: string, cursor: Cursor, project?: DbmlProject) {
     uri: { scheme: 'file', toString: () => file.toUri({ protocol: 'file' }) },
     getOffsetAt: () => cursor.offset,
   } as Model;
-  return { compiler, services, model, position, file };
+  return { parser, compiler, services, model, position, file };
 }
 
 export function completions(source: string, cursor: Cursor, project?: DbmlProject): Suggestion[] {
@@ -42,6 +42,53 @@ export function completions(source: string, cursor: Cursor, project?: DbmlProjec
     if (!text) continue;
     const table = outline(text).find((s) => s.kind === 'table' && s.name === match[1]);
     if (table) return table.children.map((c) => ({ label: c.name, insert: c.name, kind: 3 }));
+  }
+  return [];
+}
+
+export interface SymbolLocation {
+  file: string;
+  start: { line: number; column: number };
+  end: { line: number; column: number };
+}
+
+interface SyntaxSpan {
+  filepath: Filepath;
+  start: number;
+  end: number;
+  startPos: SymbolLocation['start'];
+  endPos: SymbolLocation['end'];
+}
+
+function location(node: SyntaxSpan): SymbolLocation {
+  const { line, column } = node.startPos;
+  return { file: node.filepath.fsPath, start: { line, column },
+    end: { line: node.endPos.line, column: node.endPos.column } };
+}
+
+export function references(source: string, cursor: Cursor, project: DbmlProject | undefined,
+  files: string[], includeDeclaration: boolean): SymbolLocation[] {
+  const { parser, compiler, file } = tools(source, cursor, project);
+  // Incoming uses can live in other entry points. Load via the same trusted layout
+  // as parsing, including unsaved edits and realpath containment checks.
+  for (const path of files) {
+    if (!project || path === project.entry) continue;
+    const target = new Filepath(path);
+    const text = compiler.layout.getSource(target);
+    if (text !== undefined) parser.setDbmlSource(target, text);
+  }
+  compiler.bindProject();
+  for (const node of [...compiler.container.stack(file, cursor.offset)].reverse()) {
+    for (const symbol of [compiler.nodeReferee(node).getValue(), compiler.nodeSymbol(node).getValue()]) {
+      if (!symbol || typeof symbol !== 'object' || !symbol.declaration) continue;
+      const decl = symbol.declaration as SyntaxSpan & { name?: SyntaxSpan; callee?: SyntaxSpan };
+      const name = decl.name ?? decl.callee;
+      if (!name) continue;
+      const target = node === symbol.declaration ? name : node;
+      if (cursor.offset < target.start || cursor.offset > target.end) continue;
+      const uses = compiler.symbolReferences(symbol).map(location);
+      return includeDeclaration ? [location(name), ...uses] : uses;
+    }
   }
   return [];
 }

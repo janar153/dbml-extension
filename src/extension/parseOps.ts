@@ -1,5 +1,5 @@
 import { outline } from './outline';
-import { completions } from './languageTools';
+import { completions, references } from './languageTools';
 import type { ParseJob, ParseReply } from './parseClient';
 import { dbmlIssues, parseDbml } from './parser';
 import { importSql } from './sqlImport';
@@ -19,6 +19,8 @@ export function runParseJob(job: ParseJob): ParseReply {
     case 'diagnostics': return { id, op: 'diagnostics', value: dbmlIssues(job.source, job.project) };
     case 'outline': return { id, op: 'outline', value: editorResults(() => outline(job.source)) };
     case 'completions': return { id, op: 'completions', value: editorResults(() => completions(job.source, job.cursor, job.project)) };
+    case 'references': return { id, op: 'references', value: editorResults(() =>
+      references(job.source, job.cursor, job.project, job.files, job.includeDeclaration)) };
     case 'parse': return { id, op: 'parse', value: parseDbml(job.source, job.project) };
     case 'importSql': return { id, op: 'importSql', value: importSql(job.source, job.dialect) };
     case 'sql': {

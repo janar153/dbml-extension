@@ -42,8 +42,31 @@ async function completions(doc: vscode.TextDocument, position: vscode.Position) 
   });
 }
 
+function locations(doc: vscode.TextDocument, results: import('./languageTools').SymbolLocation[]) {
+  return results.map(({ file, start, end }) => new vscode.Location(
+    doc.uri.scheme === 'untitled' || file === '/main.dbml' && !vscode.workspace.isTrusted ? doc.uri : vscode.Uri.file(file),
+    new vscode.Range(start.line, start.column, end.line, end.column)));
+}
+
+async function references(doc: vscode.TextDocument, position: vscode.Position, options: vscode.ReferenceContext,
+  token: vscode.CancellationToken) {
+  const version = doc.version;
+  const project = liveProject(doc.uri);
+  const folder = project && vscode.workspace.getWorkspaceFolder(doc.uri);
+  const files = folder ? (await vscode.workspace.findFiles(
+    new vscode.RelativePattern(folder, '**/*.dbml'), undefined, undefined, token,
+  )).map((uri) => uri.fsPath) : [];
+  if (token.isCancellationRequested || version !== doc.version) return [];
+  const results = await parseRequest({
+    op: 'references', source: doc.getText(), cursor: cursorAt(doc, position), project,
+    files, includeDeclaration: options.includeDeclaration,
+  }, 'references:' + doc.uri.toString());
+  return results && version === doc.version ? locations(doc, results) : [];
+}
+
 export function registerEditorProviders(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
+    vscode.languages.registerReferenceProvider(selector, { provideReferences: references }),
     vscode.languages.registerCompletionItemProvider(selector, { provideCompletionItems: completions }, '.', '>', '<', '-'),
     vscode.languages.registerDocumentSymbolProvider(selector, { provideDocumentSymbols: documentSymbols }),
   );

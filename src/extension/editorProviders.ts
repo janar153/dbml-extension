@@ -1,3 +1,4 @@
+import { renameIdentifier, renameToken } from './rename';
 import * as vscode from 'vscode';
 import type { OutlineEntry } from './outline';
 import { liveProject } from './liveProject';
@@ -72,8 +73,56 @@ async function references(doc: vscode.TextDocument, position: vscode.Position, o
   return results && version === doc.version ? locations(doc, results) : [];
 }
 
+async function rename(doc: vscode.TextDocument, position: vscode.Position, name: string, token: vscode.CancellationToken) {
+  const replacement = renameIdentifier(name);
+  const versions = new Map(vscode.workspace.textDocuments.map(d => [d, d.version]));
+  const hits = await references(doc, position, { includeDeclaration: true }, token);
+  const edit = new vscode.WorkspaceEdit();
+  const snapshots = new Map<vscode.TextDocument, Array<{ start: number; end: number }>>();
+  let original: string | undefined;
+  for (const hit of hits) {
+    const target = await vscode.workspace.openTextDocument(hit.uri);
+    if (!versions.has(target)) versions.set(target, target.version);
+    const part = renameToken(target.getText(hit.range));
+    original ??= part.name;
+    if (original !== part.name) throw Error('Cannot safely rename aliased or ambiguous references.');
+    const start = target.offsetAt(hit.range.start) + part.offset;
+    const end = start + part.name.length;
+    const ranges = snapshots.get(target) ?? [];
+    if (ranges.some(r => r.start === start)) continue;
+    ranges.push({ start, end });
+    snapshots.set(target, ranges);
+    edit.replace(hit.uri, new vscode.Range(target.positionAt(start), target.positionAt(end)), replacement);
+  }
+  if (!original) throw Error('Select an unambiguous DBML declaration or reference.');
+  const project = liveProject(doc.uri);
+  const buffers = new Map(project?.buffers);
+  for (const [target, ranges] of snapshots) {
+    let source = target.getText();
+    const before = await parseRequest({ op: 'parse', source,
+      project: project && { ...project, entry: target.uri.fsPath,
+        buffers: new Map(project.buffers).set(doc.uri.fsPath, doc.getText()) } }, 'rename:' + target.uri.fsPath);
+    if (!before?.schema) throw Error('Resolve DBML errors before renaming.');
+    for (const { start, end } of ranges.sort((a, b) => b.start - a.start)) {
+      source = source.slice(0, start) + replacement + source.slice(end);
+    }
+    buffers.set(target.uri.fsPath, source);
+  }
+  for (const target of snapshots.keys()) {
+    const entry = target.uri.fsPath;
+    const result = await parseRequest({ op: 'parse', source: buffers.get(entry)!,
+      project: project && { ...project, entry, buffers } }, 'rename:' + entry);
+    if (!result?.schema) throw Error(result?.error?.message ?? 'Cannot validate rename.');
+  }
+  if (token.isCancellationRequested || [...versions].some(([d, v]) => d.version !== v && snapshots.has(d))) {
+    throw Error('Document changed. Retry rename.');
+  }
+  return edit;
+}
+
 export function registerEditorProviders(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
+    vscode.languages.registerRenameProvider(selector, { provideRenameEdits: rename }),
     vscode.languages.registerDefinitionProvider(selector, { provideDefinition: definitions }),
     vscode.languages.registerReferenceProvider(selector, { provideReferences: references }),
     vscode.languages.registerCompletionItemProvider(selector, { provideCompletionItems: completions }, '.', '>', '<', '-'),

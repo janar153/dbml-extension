@@ -283,3 +283,12 @@ describe('add field', () => {
     expect(src.slice(0, line.offset) + line.text + src.slice(line.offset)).toBe('Table t { id int \n  \n}\n');
   });
 });
+
+it('appends a directed lineage loop without changing foreign keys and rejects duplicates', () => {
+  const intent = { kind: 'addDep', from: { table: 'public.orgs', column: 'owner' },
+    to: { table: 'public.orgs', column: 'parent_id' } } as const;
+  const { after } = run(BASE, intent);
+  expect(after).toContain('Dep: orgs.owner -> orgs.parent_id');
+  expect(parseDbml(after).schema?.refs).toEqual(parseDbml(BASE).schema?.refs);
+  expect(refusal(after, intent)).toContain('already exists');
+});

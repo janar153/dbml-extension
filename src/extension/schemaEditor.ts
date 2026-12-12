@@ -126,6 +126,15 @@ export class SchemaEditor {
     });
   }
 
+  addDep(from: ColumnRef, to: ColumnRef): Promise<void> {
+    return this.serialize(async () => {
+      const action = 'Add dependency';
+      if (this.host.refuseWhileReadOnly(action)) return;
+      const applied = await this.apply({ kind: 'addDep', from, to }, action);
+      if (applied) await this.record(applied);
+    });
+  }
+
   addRef(from: ColumnRef, to: ColumnRef, op: RefOp): Promise<void> {
     return this.serialize(async () => {
       const action = 'Add reference';

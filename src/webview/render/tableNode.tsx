@@ -361,7 +361,7 @@ function ColumnRow({ table, col, isFk, keys, printing, diffKind, onContextMenu }
       {live ? (
         <span
           class="ddd-table__col-port"
-          title="Drag to a column to add a reference"
+          title="Drag to a column to add a reference or dependency"
           onPointerDown={(e) => startFkDrag(e, { table, column: col.name }, e.currentTarget)}
         />
       ) : null}

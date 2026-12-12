@@ -351,3 +351,5 @@ cálculo que se confirmó si el documento no cambió mientras el modal estaba ab
 
 ### Cambiar nombre (F2)
 El editor usa referencias del compilador, conserva los calificadores y valida los módulos editados antes de aplicar un único cambio de espacio de trabajo. Rechaza identificadores inválidos y conflictos.
+
+Al arrastrar entre columnas se puede elegir Create dependency. El origen es la columna inicial. Se agrega una declaración Dep independiente, se validan sus extremos y se permite deshacer sin alterar las FK.

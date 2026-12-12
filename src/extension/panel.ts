@@ -439,6 +439,9 @@ export class DiagramPanel {
       case 'schema:addField':
         void this.schemaEditor.addField(msg.payload.table);
         return;
+      case 'schema:addDep':
+        void this.schemaEditor.addDep(msg.payload.from, msg.payload.to);
+        return;
       case 'schema:addRef':
         void this.schemaEditor.addRef(msg.payload.from, msg.payload.to, msg.payload.op);
         return;

@@ -532,6 +532,7 @@ export type WebviewToHost =
   | { type: 'schema:editLabel'; payload: LabelEdit }
   | { type: 'schema:addTable'; payload: { x: number; y: number; group?: string } }
   | { type: 'schema:addField'; payload: { table: QualifiedName } }
+  | { type: 'schema:addDep'; payload: { from: ColumnRef; to: ColumnRef } }
   | { type: 'schema:addRef'; payload: { from: ColumnRef; to: ColumnRef; op: RefOp } }
   | { type: 'schema:delete'; payload: SchemaDeleteTarget }
   | { type: 'schema:undo'; payload: { id: string } }

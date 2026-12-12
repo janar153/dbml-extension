@@ -2,11 +2,36 @@
 
 [GitHub repository](https://github.com/janar153/dbml-extension) · [Report an issue](https://github.com/janar153/dbml-extension/issues)
 
+## 2.0.3 — 2026-12-12
+
+### Start from an existing database
+
+- Import PostgreSQL, MySQL / MariaDB, or SQL Server schema scripts into an unsaved DBML draft beside a read-only diagram. The importer suggests MySQL for `AUTO_INCREMENT` and retries that dialect when another parser rejects the keyword.
+- Import local SQLite tables, columns, indexes, and keys through a read-only connection. The importer reads schema metadata only. This command requires an extension host with built-in SQLite support.
+
+### Edit DBML in VS Code
+
+- Preview unsaved changes in the active file and its local imports. The diagram keeps the last valid schema while you fix errors in **Problems**.
+- Navigate with **Outline**, breadcrumbs, **Go to Definition** (F12), and **Find All References** (Shift+F12). Get suggestions for tables, columns, and enums with Ctrl+Space.
+- Use **Rename Symbol** (F2) to update matching references across DBML modules. The extension validates the proposed edits and rejects naming conflicts.
+
+### Explore and rearrange diagrams
+
+- **Focus relationships** filters a table’s neighborhood by depth, schema, and link type. Exit focus to restore your previous view.
+- Hover over enum columns to see allowed values, including imported enums. Right-click a table or column to inspect notes, defaults, indexes, and checks.
+- Move selected tables, a whole TableGroup, or the entire diagram together. Undo a move in one step.
+- Drag between columns and choose **Create dependency** to draw directed lineage independently of foreign keys.
+
+### Fixes and maintenance
+
+- Same-table dependencies now loop outside the table on the canvas and in exports.
+- Table header colors now appear in VS Code, Print Light, and Print Dark.
+- Updated DBML core to 13.1.1, refreshed dependencies, and adjusted SQL export escaping for quoted values.
+
 ## 2.0.2
 
 - Renamed the diagram’s schema export action to **Export Schema**.
 - Added full-schema SQL downloads for MySQL / MariaDB, Oracle, SQLite, and SQL Server alongside PostgreSQL.
-
 - Renamed **Export image** to **Export ERD** and added single-page PDF export using the SVG export settings.
 - Enabled **PK/FK columns only** in both printer-friendly diagram themes.
 - Updated DBML core to 13.0.0 and refreshed the layout and development tooling dependencies.

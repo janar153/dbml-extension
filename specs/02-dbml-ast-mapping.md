@@ -139,3 +139,5 @@ El host envía `schema:update` con `schema: previousSchema, parseError: error`. 
   - DBML vacío → retorna `schema: { tables: [], refs: [], groups: [] }`.
   - Tabla sin schema explícito → qualified `public.tablename`.
   - Tabla con schema explícito (`Table foo.bar { ... }`) → `foo.bar`.
+
+Al pasar el cursor sobre una columna de tipo enum, se muestran los valores permitidos junto a la nota. Se usa el enlace del compilador también para enums importados.

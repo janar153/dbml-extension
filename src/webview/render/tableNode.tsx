@@ -315,12 +315,13 @@ function ColumnRow({ table, col, isFk, keys, printing, diffKind, onContextMenu }
   const diffCls = isAdd ? ' is-diff-add' : isDel ? ' is-diff-del' : '';
   const sign = isAdd ? '+' : isDel ? '−' : '';
   const onEnter = (e: Event) => {
-    if (!col.note) return;
+    const values = col.enumValues?.length ? 'Allowed values: ' + col.enumValues.join(', ') : '';
+    if (!col.note && !values) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     store.getState().setTooltip({
       title: col.name,
       subtitle: col.type,
-      body: col.note,
+      body: [values, col.note].filter(Boolean).join('\n\n'),
       x: rect.right + 10,
       y: rect.top,
     });
@@ -342,7 +343,7 @@ function ColumnRow({ table, col, isFk, keys, printing, diffKind, onContextMenu }
         {keys !== undefined ? <span class="ddd-table__col-key">{keys}</span> : null}
         <span class={`ddd-table__col-name${col.pk ? ' is-pk' : ''}`}>{col.name}</span>
         {col.pk && keys === undefined ? <IconKey size={10} /> : null}
-        {col.note ? <IconNote size={10} /> : null}
+        {col.note || col.enumValues?.length ? <IconNote size={10} /> : null}
       </span>
       <span class="ddd-table__col-right">
         <span class="ddd-table__col-type">{printing ? typeLabel(col) : col.type}</span>

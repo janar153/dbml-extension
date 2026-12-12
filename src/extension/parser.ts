@@ -46,6 +46,17 @@ export function parseDbml(source: string, project?: DbmlProject): ParseOutcome &
     const architecture = mapArchitecture(db);
     if (architecture) schema.architecture = architecture;
     const model = db as unknown as DatabaseAnnotations;
+    // Use the compiler binding, including imported aliases, rather than matching type strings.
+    const byName = new Map(schema.tables.map(t => [t.name, t]));
+    for (const ns of model.schemas) for (const raw of ns.tables) {
+      const table = byName.get(qualify(ns.name || 'public', unquote(raw.name)));
+      if (!table) continue;
+      for (const field of raw.fields) {
+        if (!field._enum) continue;
+        const column = table.columns.find(c => c.name === unquote(field.name));
+        if (column) column.enumValues = field._enum.values.map(v => unquote(v.name));
+      }
+    }
     if (model.name) schema.project = mapProject(source, model.name, model);
     if (model.diagramViews?.length) schema.diagramViews = model.diagramViews.map((v) => mapDiagramView(source, v));
     return { schema, error: null, ...(project && { dependencies: [...dependencies] }) };
@@ -171,6 +182,10 @@ interface CoreDiagramView {
   };
 }
 interface DatabaseAnnotations {
+  schemas: Array<{ name: string; tables: Array<{ name: string; fields: Array<{
+    name: string;
+    _enum?: { values: Array<{ name: string }> };
+  }> }> }>;
   token?: ModelToken;
   name?: string;
   note?: string | null;

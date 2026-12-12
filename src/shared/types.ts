@@ -11,6 +11,7 @@ import type { ExportCommandPayload, ExporterMeta } from './exporters/types';
 export type QualifiedName = string; // e.g., "public.users"
 
 export interface Column {
+  enumValues?: string[];
   name: string;
   type: string;
   pk?: boolean;

@@ -438,3 +438,27 @@ describe('Prune orphan layout entries (F23)', () => {
     expect(JSON.parse(h.readSidecar()).tables).toEqual({ 'public.a': { x: 0, y: 0 }, 'public.b': { x: 400, y: 0 } });
   });
 });
+
+it('debounces unsaved edits and retains the last valid preview without saving', async () => {
+  const h = await open();
+  const doc = await fake.document(h.dbml);
+  h.mark();
+  doc.edit('Table interim { id int }');
+  doc.edit('Table draft { id int }');
+  const draft = { tables: [expect.objectContaining({ name: 'public.draft' })] };
+  await vi.waitFor(() => expect(h.since('schema:update').at(-1)?.payload).toMatchObject({ schema: draft, parseError: null }));
+  expect(h.since('schema:update')).toHaveLength(1);
+  doc.edit('Table draft {');
+  await vi.waitFor(() => expect(h.since('schema:update').at(-1)?.payload).toMatchObject({ schema: draft, parseError: expect.anything() }));
+  expect(readFileSync(h.dbml.fsPath, 'utf8')).toBe(DBML);
+});
+
+it('previews unsaved edits from imported modules', async () => {
+  const h = await open({ dbml: "use * from './shared'\nTable local { id int }" });
+  const uri = Uri.file(join(h.dir, 'shared.dbml'));
+  writeFileSync(uri.fsPath, 'Table original { id int }');
+  (await fake.document(uri)).edit('Table edited { id int }');
+  await vi.waitFor(() => expect(h.since('schema:update').at(-1)?.payload).toMatchObject({
+    parseError: null, schema: { tables: expect.arrayContaining([expect.objectContaining({ name: 'public.edited' })]) },
+  }));
+});

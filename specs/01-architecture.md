@@ -98,7 +98,7 @@ type WebviewToHost =
 3. `extension.ts` instancia `DiagramPanel` (reutiliza si ya existe para ese archivo).
 4. `DiagramPanel` crea webview en `ViewColumn.Beside`, carga `media/webview.js`.
 5. Webview envía `ready`.
-6. Host parsea `.dbml` → envía `schema:update`.
+6. El host usa el texto sin guardar del editor y de los módulos abiertos. Los cambios se agrupan durante 150 ms y los errores conservan el último diagrama válido. Al descartar cambios se vuelve a leer el archivo. El host parsea `.dbml` → envía `schema:update`.
 7. Host lee `.dbml.layout.json` (crea vacío si no existe) → envía `layout:loaded`.
 8. Webview hace auto-layout dagre para tablas sin posición conocida, renderiza.
 9. Watchers escuchan cambios en ambos archivos (change + create; el sidecar también delete) →

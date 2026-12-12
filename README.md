@@ -67,7 +67,7 @@ If you are switching from dddbml, copy any customized VS Code settings from `ddd
 **DBML editor**
 
 - Native syntax highlighting for `.dbml` files, with line and block comments, bracket matching, auto-closing pairs, and snippets for common declarations. The grammar covers database structure, diagram views and metadata, lineage, architecture, and module syntax.
-- Open the diagram beside the editor with **DBML Extension: Open Diagram**. In trusted workspaces, live diagrams resolve `use` and `reuse` across local DBML files and refresh when a dependency is saved. Modules must stay within the containing workspace folder, or the entry file's folder when opened on its own.
+- Open the diagram beside the editor with **DBML Extension: Open Diagram**. In trusted workspaces, live diagrams resolve `use` and `reuse` across local DBML files and preview unsaved changes in the editor and its imported modules. While syntax is invalid, the diagram keeps the last valid schema. Modules must stay within the containing workspace folder, or the entry file's folder when opened on its own.
 - Multi-file rendering is available in the live diagram. Source edits, SQL export, and Git revision views still use their existing single-file paths. Edit imported definitions in the source editor.
 
 **Canvas**

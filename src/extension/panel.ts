@@ -1,3 +1,4 @@
+import { liveProject } from './liveProject';
 import { architectureKeys } from '../shared/architecture';
 import * as vscode from 'vscode';
 import { diagramImageFiles, loadDiagramImages, projectImageUri } from './projectImages';
@@ -635,10 +636,11 @@ export class DiagramPanel {
     const postsBefore = this.schemaPosts;
     let payload: { schema: Schema; parseError: ParseError | null };
     try {
-      const bytes = await vscode.workspace.fs.readFile(this.dbmlUri);
-      const source = new TextDecoder('utf-8').decode(bytes);
+      const buffer = vscode.workspace.textDocuments.find((doc) =>
+        doc.isDirty && doc.uri.toString() === this.dbmlUri.toString());
+      const source = buffer?.getText() ?? new TextDecoder().decode(await vscode.workspace.fs.readFile(this.dbmlUri));
       const channel = `live:${this.dbmlUri.toString()}`;
-      const project = this.dbmlProject();
+      const project = liveProject(this.dbmlUri);
       const result = project
         ? (await parseRequest({ op: 'parse', source, project }, channel)) ?? null
         : await parseAsync(source, channel);
@@ -1321,6 +1323,16 @@ export class DiagramPanel {
   }
 
   private setupWatchers(): void {
+    const refresh = (doc: vscode.TextDocument) => {
+      if (doc.uri.toString() === this.dbmlUri.toString() ||
+          (doc.uri.scheme === 'file' && this.moduleWatchers.has(doc.uri.fsPath))) {
+        this.scheduleExternalReload(false, true);
+      }
+    };
+    this.disposables.push(
+      vscode.workspace.onDidChangeTextDocument(({ document }) => refresh(document)),
+      vscode.workspace.onDidCloseTextDocument(refresh),
+    );
     const parentUri = vscode.Uri.joinPath(this.dbmlUri, '..');
     const dbmlName = this.shortName(this.dbmlUri);
     const layoutSidecar = sidecarUri(this.dbmlUri);
@@ -1367,10 +1379,10 @@ export class DiagramPanel {
    * schema let the webview auto-place tables that only exist in the previous revision, and the next
    * edit wrote those phantom entries into the new branch's sidecar.
    */
-  private scheduleExternalReload(sidecarTouched: boolean): void {
+  private scheduleExternalReload(sidecarTouched: boolean, bufferOnly = false): void {
     if (this.disposed) return;
     if (sidecarTouched) this.sidecarEventPending = true;
-    this.scheduleGitStatus();
+    if (!bufferOnly) this.scheduleGitStatus();
     if (this.schemaTimer) clearTimeout(this.schemaTimer);
     this.schemaTimer = setTimeout(() => {
       this.schemaTimer = null;

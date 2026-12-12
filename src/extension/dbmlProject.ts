@@ -5,6 +5,7 @@ import { Parser } from '@dbml/core';
 export interface DbmlProject {
   entry: string;
   root: string;
+  buffers?: Map<string, string>;
 }
 
 function contains(root: string, file: string): boolean {
@@ -36,7 +37,7 @@ export function projectParser(source: string, project: DbmlProject, dependencies
     let text: string | undefined;
     try {
       const real = realpathSync(path);
-      if (contains(root, real) && statSync(real).isFile()) text = readFileSync(real, 'utf8');
+      if (contains(root, real) && statSync(real).isFile()) text = project.buffers?.get(path) ?? readFileSync(real, 'utf8');
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT' && code !== 'ENOTDIR') throw err;

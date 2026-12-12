@@ -71,6 +71,7 @@ export class FakeTextDocument {
     this.text = next;
     this.version++;
     this.isDirty = true;
+    void documentChanges.fire({ document: this });
   }
   async save(): Promise<boolean> {
     fake.events.push('save');
@@ -174,6 +175,7 @@ interface InputBoxOptions {
   validateInput?: (value: string) => string | undefined | null;
 }
 
+const documentChanges = new Emitter<{ document: FakeTextDocument }>();
 const documents = new Map<string, FakeTextDocument>();
 
 async function documentFor(uri: Uri): Promise<FakeTextDocument> {
@@ -341,6 +343,8 @@ export const languages = {
 export const FileType = { File: 1, Directory: 2, SymbolicLink: 64 };
 
 export const workspace = {
+  get textDocuments() { return [...documents.values()]; },
+  onDidChangeTextDocument: documentChanges.event,
   isTrusted: true,
   getWorkspaceFolder: () => undefined,
   fs: {

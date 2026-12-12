@@ -69,6 +69,7 @@ function routeKeyedDep(
     { bbox: b, portY: portY(d.downstream.table, d.downstream.columns, b) },
     layout?.waypoints ?? [],
     layout,
+    d.upstream.table === d.downstream.table,
   );
 }
 
@@ -138,15 +139,16 @@ export function depColor(dep: KeyedDepEdge | undefined, layout: EdgeLayout | und
  */
 export function routeDep(
   id: string, src: DepEndpointGeom, tgt: DepEndpointGeom, waypoints: readonly Waypoint[], layout?: EdgeLayout,
+  self = src.bbox === tgt.bbox,
 ): DepRoute {
   const forward = src.bbox.x + src.bbox.w / 2 <= tgt.bbox.x + tgt.bbox.w / 2;
-  const sourceSide = layout?.sourceSide ?? (forward ? 'right' : 'left');
-  const targetSide = layout?.targetSide ?? (forward ? 'left' : 'right');
+  const sourceSide = layout?.sourceSide ?? (self ? layout?.targetSide ?? 'right' : forward ? 'right' : 'left');
+  const targetSide = layout?.targetSide ?? (self ? sourceSide : forward ? 'left' : 'right');
   const dirA = STUB_DIR[sourceSide], dirB = STUB_DIR[targetSide];
   const a = portPoint(src.bbox, sourceSide, layout?.sourcePort ?? 0.5, layout?.sourcePort === undefined ? src.portY : undefined);
   const b = portPoint(tgt.bbox, targetSide, layout?.targetPort ?? 0.5, layout?.targetPort === undefined ? tgt.portY : undefined);
 
-  const stubLen = layout?.sourceSide || layout?.targetSide ? DEP_STUB
+  const stubLen = self || layout?.sourceSide || layout?.targetSide ? DEP_STUB
     : Math.min(DEP_STUB, Math.floor(Math.abs(b.x - a.x) / 2));
   const aStub = { x: a.x + dirA.x * stubLen, y: a.y + dirA.y * stubLen };
   const bStub = { x: b.x + dirB.x * stubLen, y: b.y + dirB.y * stubLen };

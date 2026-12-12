@@ -276,3 +276,5 @@ El sidecar no cambia de schema: las deps sólo agregan claves `dep:*` en `edges`
 - [07 — budgets](07-performance-budgets.md)
 - [12 — design system](12-design-system.md)
 - [17 — export de imagen](17-export-image.md)
+
+Las dependencias entre columnas de la misma tabla salen y vuelven por el lado derecho en el lienzo y la exportación, salvo que se elijan otros puertos.

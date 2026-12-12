@@ -11,6 +11,7 @@ import type { ExportCommandPayload, ExporterMeta } from './exporters/types';
 export type QualifiedName = string; // e.g., "public.users"
 
 export interface Column {
+  checks?: string[];
   enumValues?: string[];
   name: string;
   type: string;
@@ -27,6 +28,8 @@ export interface Column {
 export type ColumnDefaultKind = 'string' | 'number' | 'boolean' | 'expression' | 'null';
 
 export interface Table {
+  checks?: string[];
+  indexes?: string[];
   name: QualifiedName;
   schemaName: string;
   tableName: string;

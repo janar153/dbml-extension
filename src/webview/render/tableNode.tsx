@@ -1,3 +1,4 @@
+import { SchemaInspector } from './schemaInspector';
 import { useRef, useState } from 'preact/hooks';
 import { memo } from 'preact/compat';
 import type { Column, ColumnDiffEntry, QualifiedName, Table, TableDiffStatus, WebviewToHost } from '../../shared/types';
@@ -95,7 +96,11 @@ function TableNodeImpl({ batch, table, x, y, lod, selected, color, fkColumns, fo
   // Schema intents (spec 19); the host re-checks the read-only gate (spec 16, both layers).
   const readOnly = ctxMenu ? isCanvasReadOnly(store.getState()) : false;
   const post = (msg: WebviewToHost) => { if (!isCanvasReadOnly(store.getState())) postToHost(msg); };
-  const ctxItems: ContextMenuItem[] = [];
+  const [inspect, setInspect] = useState<{ column?: string } | null>(null);
+  const ctxItems: ContextMenuItem[] = [{
+    label: ctxMenu?.column === undefined ? 'Inspect table' : 'Inspect column',
+    onClick: () => setInspect({ column: ctxMenu?.column }),
+  }];
   if (ctxMenu?.column !== undefined) {
     const column = ctxMenu.column;
     ctxItems.push(
@@ -142,9 +147,12 @@ function TableNodeImpl({ batch, table, x, y, lod, selected, color, fkColumns, fo
     { label: 'Delete table', danger: true, disabled: readOnly, onClick: () => post({ type: 'schema:delete', payload: { kind: 'table', table: table.name } }) },
   );
 
-  const ctxMenuEl = ctxMenu ? (
+  const ctxMenuEl = <>
+    {inspect && <SchemaInspector table={table} column={inspect.column} close={() => setInspect(null)} />}
+    {ctxMenu && (
     <ContextMenu x={ctxMenu.x} y={ctxMenu.y} items={ctxItems} onClose={() => setCtxMenu(null)} />
-  ) : null;
+    )}
+  </>;
 
   const selClass = selected ? ' is-selected' : '';
   // Diff marker (border) + background-dim. Column-level changes render inline as a unified diff.

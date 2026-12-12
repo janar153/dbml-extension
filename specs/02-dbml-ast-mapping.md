@@ -141,3 +141,5 @@ El host envía `schema:update` con `schema: previousSchema, parseError: error`. 
   - Tabla con schema explícito (`Table foo.bar { ... }`) → `foo.bar`.
 
 Al pasar el cursor sobre una columna de tipo enum, se muestran los valores permitidos junto a la nota. Se usa el enlace del compilador también para enums importados.
+
+El menú contextual de tabla o columna abre un inspector de solo lectura con notas, valores predeterminados, índices y restricciones CHECK, sin modificar el tamaño de las tablas.

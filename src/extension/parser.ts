@@ -51,10 +51,12 @@ export function parseDbml(source: string, project?: DbmlProject): ParseOutcome &
     for (const ns of model.schemas) for (const raw of ns.tables) {
       const table = byName.get(qualify(ns.name || 'public', unquote(raw.name)));
       if (!table) continue;
+      if (raw.checks?.length) table.checks = raw.checks.map(checkLabel);
       for (const field of raw.fields) {
-        if (!field._enum) continue;
+        if (!field._enum && !field.checks?.length) continue;
         const column = table.columns.find(c => c.name === unquote(field.name));
-        if (column) column.enumValues = field._enum.values.map(v => unquote(v.name));
+        if (column && field.checks?.length) column.checks = field.checks.map(checkLabel);
+        if (column && field._enum) column.enumValues = field._enum.values.map(v => unquote(v.name));
       }
     }
     if (model.name) schema.project = mapProject(source, model.name, model);
@@ -104,7 +106,7 @@ interface ExportedTable {
   alias: string | null;
   note: string;
   headerColor: string | null;
-  indexes?: Array<{ pk?: boolean; columns: Array<{ type: string; value: string }> }>;
+  indexes?: Array<{ name?: string; unique?: boolean; type?: string; pk?: boolean; columns: Array<{ type: string; value: string }> }>;
 }
 
 interface ExportedRef {
@@ -181,9 +183,15 @@ interface CoreDiagramView {
     schemas?: ViewMember[] | null;
   };
 }
+interface CoreCheck { expression: string; name?: string }
+function checkLabel(check: CoreCheck) {
+  return check.name ? check.name + ': ' + check.expression : check.expression;
+}
+
 interface DatabaseAnnotations {
-  schemas: Array<{ name: string; tables: Array<{ name: string; fields: Array<{
+  schemas: Array<{ name: string; tables: Array<{ name: string; checks?: CoreCheck[]; fields: Array<{
     name: string;
+    checks?: CoreCheck[];
     _enum?: { values: Array<{ name: string }> };
   }> }> }>;
   token?: ModelToken;
@@ -327,6 +335,10 @@ function mapExportedToSchema(db: ExportedDatabase): Schema {
         note: t.note || null,
         groupName: tableToGroup.get(qn) ?? null,
       };
+      if (t.indexes?.length) table.indexes = t.indexes.map(index => [
+        index.name, index.pk ? 'PRIMARY KEY' : index.unique ? 'UNIQUE' : '', index.type,
+        '(' + index.columns.map(c => c.value).join(', ') + ')',
+      ].filter(Boolean).join(' '));
       if (t.headerColor) table.headerColor = t.headerColor;
       tables.push(table);
     }

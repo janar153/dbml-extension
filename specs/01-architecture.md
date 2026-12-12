@@ -156,3 +156,5 @@ Package manager: **pnpm** (no npm, no yarn). Lockfile: `pnpm-lock.yaml`. Campo `
 
 El worker obtiene las declaraciones del árbol sintáctico incluso durante ediciones incompletas.
 Outline y las migas de pan usan el rango del bloque y el del nombre de cada tabla, columna, enumeración, valor y grupo.
+
+El autocompletado usa el contexto del compilador para sugerir tablas, columnas y tipos enumerados. Después de `esquema.tabla.` también consulta las columnas del árbol sintáctico.

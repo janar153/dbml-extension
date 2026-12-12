@@ -1,4 +1,5 @@
 import { outline } from './outline';
+import { completions } from './languageTools';
 import type { ParseJob, ParseReply } from './parseClient';
 import { dbmlIssues, parseDbml } from './parser';
 import { importSql } from './sqlImport';
@@ -6,12 +7,18 @@ import { generateSql } from './exporters/generateSql';
 import { computeSchemaEdit } from './schemaEdits';
 import { findColumnLocation, findTableLine, findTableDeclarationRanges } from './tableLocation';
 
+// Incomplete syntax or removed modules can interrupt an editor query. Keep the shared worker alive.
+function editorResults<T>(query: () => T[]): T[] {
+  try { return query(); } catch { return []; }
+}
+
 /** The worker's dispatcher; also run in-process by the test setup, which has no worker bundle. */
 export function runParseJob(job: ParseJob): ParseReply {
   const id = job.id;
   switch (job.op) {
     case 'diagnostics': return { id, op: 'diagnostics', value: dbmlIssues(job.source, job.project) };
-    case 'outline': return { id, op: 'outline', value: outline(job.source) };
+    case 'outline': return { id, op: 'outline', value: editorResults(() => outline(job.source)) };
+    case 'completions': return { id, op: 'completions', value: editorResults(() => completions(job.source, job.cursor, job.project)) };
     case 'parse': return { id, op: 'parse', value: parseDbml(job.source, job.project) };
     case 'importSql': return { id, op: 'importSql', value: importSql(job.source, job.dialect) };
     case 'sql': {

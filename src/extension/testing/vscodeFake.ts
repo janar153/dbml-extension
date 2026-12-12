@@ -334,6 +334,7 @@ export const commands = {
 };
 
 export const languages = {
+  registerCompletionItemProvider: () => ({ dispose() {} }),
   registerDocumentSymbolProvider: () => ({ dispose() {} }),
   createDiagnosticCollection: () => ({ set() {}, delete() {}, dispose() {} }),
   registerDocumentLinkProvider(selector: unknown, provider: (typeof fake.linkProviders)[number]['provider']) {

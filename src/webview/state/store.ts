@@ -1,3 +1,4 @@
+import type { RelationshipFocus } from '../layout/relationshipFocus';
 import { architectureKeys } from '../../shared/architecture';
 import type { LabelLayout } from '../../shared/diagramLabels';
 import { createStore } from 'zustand/vanilla';
@@ -59,6 +60,7 @@ export interface AppState {
   showOnlyPkFk: boolean;
   /** Ephemeral view flag: draw DBML `Dep` edges (spec 18). Not persisted. */
   showDeps: boolean;
+  relationshipFocus: RelationshipFocus | null;
   activeDiagramView: string | null;
   showProjectTitle: boolean;
   showProjectNote: boolean;
@@ -182,6 +184,7 @@ export interface AppActions {
   setTooltip(t: TooltipState | null): void;
   toggleShowOnlyPkFk(): void;
   toggleShowDeps(): void;
+  setRelationshipFocus(focus: RelationshipFocus | null): void;
   setActiveDiagramView(name: string | null): void;
   setShowProjectTitle(show: boolean): void;
   setShowProjectNote(show: boolean): void;
@@ -261,6 +264,7 @@ const initial: AppState = {
   tooltip: null,
   showOnlyPkFk: false,
   showDeps: true,
+  relationshipFocus: null,
   activeDiagramView: null,
   showProjectTitle: true,
   showProjectNote: true,
@@ -322,7 +326,7 @@ const NO_DIFF = {
 /** The canvas is read-only (pan/zoom only) for import snapshots, merges and Git overlays.
  *  Single predicate so every edit gate honors these modes without scattering `||` checks (spec 14/16). */
 export function isCanvasReadOnly(s: AppState): boolean {
-  return s.importPreview || s.mergeConflicts !== null || s.gitView !== null;
+  return !!s.relationshipFocus || s.importPreview || s.mergeConflicts !== null || s.gitView !== null;
 }
 
 export const store = createStore<AppState & AppActions>((set, get) => ({
@@ -332,6 +336,10 @@ export const store = createStore<AppState & AppActions>((set, get) => ({
       const newNames = new Set([...schema.tables.map((t) => t.name), ...architectureKeys(schema.architecture)]);
       const sameTableSet = sameNames(newNames, [...s.schema.tables.map((t) => t.name), ...architectureKeys(s.schema.architecture)]);
       const patch: Partial<AppState> = { schema, parseError, ready: true, schemaEchoes: NO_ECHOES };
+      if (s.relationshipFocus && !newNames.has(s.relationshipFocus.table)) {
+        patch.relationshipFocus = null;
+        patch.viewport = s.relationshipFocus.previous;
+      }
       if (s.activeDiagramView && !schema.diagramViews?.some((view) => view.name === s.activeDiagramView)) {
         patch.activeDiagramView = null;
       }
@@ -551,6 +559,12 @@ export const store = createStore<AppState & AppActions>((set, get) => ({
   },
   toggleShowOnlyPkFk() {
     set((s) => ({ showOnlyPkFk: !s.showOnlyPkFk }));
+  },
+  setRelationshipFocus(focus) {
+    set((s) => ({
+      relationshipFocus: focus, tooltip: null, hoveredTable: null,
+      viewport: !focus && s.relationshipFocus ? s.relationshipFocus.previous : s.viewport,
+    }));
   },
   setActiveDiagramView(name) {
     set({ activeDiagramView: name, selection: new Set(), selectedEdgeId: null, tooltip: null });

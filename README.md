@@ -95,6 +95,10 @@ If you are switching from dddbml, copy any customized VS Code settings from `ddd
 - Tables with sample `records` show a row-count badge; click it for a read-only grid of the values.
 - `Dep` blocks (`Dep: a -> b`, `Dep: a.col -> b.col`) draw as dashed curved arrows, separate from FK refs. Select one to add, move (drag) or delete (double-click) bend points; toggle them in **Diagram Views → Dependencies**.
 
+**Relationship focus**
+
+Right-click a table and choose **Focus relationships**. Adjust the hop count, schema and link type to explore connected tables. Press Escape or choose **Exit focus** to restore the previous camera and diagram.
+
 **Bounded contexts (`TableGroup`)**
 - Dashed container per group; collapse to a single node with aggregated edges; hide a group or a single table.
 - Per-group, per-table and per-edge colors from a palette, or any color via the eyedropper chip.

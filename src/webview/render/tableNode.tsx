@@ -104,6 +104,10 @@ function TableNodeImpl({ batch, table, x, y, lod, selected, color, fkColumns, fo
     );
   }
   ctxItems.push(
+    { label: 'Focus relationships', disabled: readOnly, onClick: () => {
+      const state = store.getState();
+      state.setRelationshipFocus({ table: table.name, depth: 1, links: 'both', schema: '', previous: state.viewport });
+    } },
     { label: 'Add field', disabled: readOnly, onClick: () => post({ type: 'schema:addField', payload: { table: table.name } }) },
     { label: '', onClick: () => {}, separator: true },
     { label: 'Export Schema', onClick: () => store.getState().setExportPromptOpen(true) },

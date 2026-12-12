@@ -3,6 +3,9 @@ import { store, useAppStore, isCanvasReadOnly } from './state/store';
 import { estimateSize } from './layout/autoLayout';
 import { placeMissingTables } from './layout/placeMissing';
 import { buildRowGeometry, foreignKeyColumnsByTable, fkColumnsByTable as fkColumnsOf } from './layout/tableRows';
+import { RelationshipBar } from './render/relationshipBar';
+import { neighborhood } from './layout/relationshipFocus';
+import { fitToContent } from './render/viewport';
 import { schemaForView, activeDiagramView } from './layout/diagramView';
 import { architectureBounds, buildArchitectureScene, positionArchitectureCaptions } from './layout/architectureLayout';
 import { ArchitectureLayer } from './render/architectureLayer';
@@ -74,7 +77,9 @@ export function App(_props: AppProps) {
   const showProjectNote = useAppStore((s) => s.showProjectNote);
   const labelLayouts = useAppStore((s) => s.labelLayouts);
   const activeView = activeDiagramView(fullSchema, viewName);
-  const schema = useMemo(() => schemaForView(fullSchema, activeView), [fullSchema, activeView]);
+  const focus = useAppStore((s) => s.relationshipFocus);
+  const model = useMemo(() => schemaForView(fullSchema, activeView), [fullSchema, activeView]);
+  const schema = useMemo(() => focus ? neighborhood(model, focus) : model, [model, focus]);
   const groupsByName = useMemo(() => new Map(schema.groups.map((group) => [group.name, group])), [schema.groups]);
   const annotations = useMemo(() => diagramAnnotations(schema, labelLayouts, showProjectTitle, showProjectNote),
     [schema, labelLayouts, showProjectTitle, showProjectNote]);
@@ -121,7 +126,8 @@ export function App(_props: AppProps) {
   const appearance = useAppStore((s) => s.settings.ui.diagramAppearance);
   const editingPrintLayout = appearance !== 'theme';
   const showOnlyPkFk = useAppStore((s) => s.showOnlyPkFk);
-  const showDeps = useAppStore((s) => s.showDeps);
+  const depsEnabled = useAppStore((s) => s.showDeps);
+  const showDeps = focus ? focus.links !== 'refs' : depsEnabled;
   const diffActive = gitView?.kind === 'diff';
   // `viewport` itself is deliberately NOT selected here: it changes on every pan/zoom frame and
   // would re-render the whole tree (spec 04). Only its LOD projection (a stable string) is.
@@ -214,6 +220,9 @@ export function App(_props: AppProps) {
   );
 
   const viewportRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus && viewportRef.current) fitToContent(viewportRef.current, 78);
+  }, [focus]);
   const worldRef = useRef<HTMLDivElement | null>(null);
   const [viewportRect, setViewportRect] = useState({ w: 0, h: 0 });
   // A merge mounts the world even with no parsed tables (the .dbml can conflict too): the ghosts
@@ -402,6 +411,10 @@ export function App(_props: AppProps) {
       if (e.key !== 'Escape') return;
       if (isTextField(e.target as HTMLElement | null)) return;
       if (document.querySelector(ESCAPE_OWNING_OVERLAYS)) return;
+      if (store.getState().relationshipFocus) {
+        store.getState().setRelationshipFocus(null);
+        return;
+      }
       store.getState().clearSelection();
       store.getState().setSelectedEdge(null);
     };
@@ -682,8 +695,9 @@ export function App(_props: AppProps) {
           <div class="ddd-empty">{activeView ? 'This diagram view is empty.' : architecture ? 'Define architecture elements in the DBML file.' : 'Empty diagram. Define a table or right-click to add a label.'}</div>
         ) : null}
         <ErrorBoundary scope="toolbars">
-          {ready && !importPreview ? <AppMenu /> : null}
-          {ready && !importPreview ? <GroupPanel /> : null}
+          {focus ? <RelationshipBar model={model} focus={focus} /> : null}
+          {ready && !focus && !importPreview ? <AppMenu /> : null}
+          {ready && !focus && !importPreview ? <GroupPanel /> : null}
           {ready ? <ZoomButtons /> : null}
           {ready && !readOnly ? <ActionsPanel /> : null}
           {ready && mergeConflicts ? <MergePanel /> : null}

@@ -405,3 +405,7 @@ Ver `07-performance-budgets.md` para targets numéricos y fixtures de benchmark.
 - **Rebuild spatial index en cada pan**: sólo cuando posiciones cambian (raro).
 - **Recomputar dagre completo en cada frame**: sólo al cambio de schema para tablas sin posición.
 - **SVG con un path por edge dentro de cada tabla**: causa N svgs anidados. Un solo overlay padre.
+
+## Foco de relaciones
+
+El menú de una tabla permite explorar vecinos por saltos en ambas direcciones dentro de la vista activa. Se puede limitar el recorrido por esquema y por tipo de enlace (referencias, dependencias o ambos). La tabla de origen siempre se conserva. El modo es temporal y de solo lectura. Escape o Exit focus restaura la cámara anterior sin modificar el diseño ni el DBML.

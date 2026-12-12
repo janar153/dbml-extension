@@ -2711,3 +2711,35 @@
     stroke: var(--ddd-surface-raised);
   }
 }
+
+.ddd-relationship-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border: 1px solid var(--vscode-widget-border, var(--ddd-accent));
+  border-radius: var(--ddd-radius-lg);
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  box-shadow: var(--ddd-shadow-sm);
+}
+.ddd-relationship-bar strong {
+  max-width: 20ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ddd-relationship-bar select {
+  max-width: 18ch;
+  padding: 4px;
+  color: var(--vscode-dropdown-foreground, inherit);
+  background: var(--vscode-dropdown-background);
+}

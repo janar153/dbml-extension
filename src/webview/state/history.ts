@@ -66,6 +66,7 @@ export interface ArrangeCommand {
   kind: 'arrange';
   from: Array<[QualifiedName, { x: number; y: number }]>;
   to: Array<[QualifiedName, { x: number; y: number }]>;
+  labels?: Array<{ key: string; from?: LabelLayout; to: LabelLayout }>;
   edgesFrom: Array<[string, EdgeLayout | null]>;
   edgesTo: Array<[string, EdgeLayout | null]>;
   label: string;
@@ -205,6 +206,7 @@ export function buildArrangeCommand(
   edgesBefore: Map<string, EdgeLayout>,
   edgeResets: Array<[string, EdgeLayout | null]>,
   label?: string,
+  labels?: ArrangeCommand['labels'],
 ): ArrangeCommand | null {
   const from: ArrangeCommand['from'] = [];
   const to: ArrangeCommand['to'] = [];
@@ -223,10 +225,11 @@ export function buildArrangeCommand(
     edgesTo.push([refId, next]);
   }
 
-  if (from.length === 0 && edgesFrom.length === 0) return null;
+  if (from.length === 0 && edgesFrom.length === 0 && !labels?.length) return null;
 
   return {
     kind: 'arrange',
+    ...(labels?.length ? { labels } : {}),
     from,
     to,
     edgesFrom,

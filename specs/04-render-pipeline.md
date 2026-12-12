@@ -185,8 +185,12 @@ mueve la cámara.
 ### Selección
 
 - **Click simple** sobre una tabla → la selecciona sólo a ella (`setSelection([n])`).
-- **Shift-click** → alterna (toggle) la tabla en/fuera del set. Sólo `Shift`
-  (consistente con el marquee, que usa `Shift` para sumar).
+- **Shift-click** agrega una tabla. **Ctrl-click** o **Cmd-click** alterna su selección.
+- **Ctrl+A** o **Cmd+A** en el lienzo selecciona todas las tablas de la vista, incluidos los
+  miembros de grupos colapsados, las notas y los rótulos visibles. Incluye los elementos fuera
+  de la pantalla. Los campos de texto conservan su propio atajo. El arrastre desde cualquier
+  elemento seleccionado aplica un solo desplazamiento, ajustado una vez a la cuadrícula.
+  Un clic en el fondo o Escape cancela la selección.
 - **Marquee** (arrastre sobre área vacía) → sin cambios; `Shift` suma al set.
 - **Escape** limpia selección y arista seleccionada, **salvo** que cierre un overlay
   (modal `<dialog>`, menú contextual, color popup, menú de app) o venga de un campo de
@@ -202,7 +206,7 @@ mueve la cámara.
   agarrado, no como delta de pantalla / zoom: un zoom con rueda o pan a mitad del
   drag mantiene la tabla bajo el cursor (se re-aplica al cambiar el viewport).
 - *Select-on-press*: un press plano sobre una tabla no seleccionada la selecciona ya
-  en el `pointerdown`, así un drag mueve sólo a ella; los press aditivos (Shift)
+  en el `pointerdown`, así un drag mueve sólo a ella; los press aditivos (Shift, Ctrl o Cmd)
   difieren la decisión al click. El multi-drag (press sobre miembro de una
   multi-selección) mueve todo el set.
 

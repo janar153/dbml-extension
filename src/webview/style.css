@@ -1331,6 +1331,10 @@
   }
 
   /* ----- Group container (non-collapsed) ----- */
+  .is-all-selected :is(.ddd-group-node, .ddd-group-container, .ddd-diagram-label) {
+    outline: 2px solid var(--ddd-accent);
+    outline-offset: 3px;
+  }
   .ddd-group-container {
     border: 2px dashed;
     border-radius: var(--ddd-radius-lg);
@@ -1348,7 +1352,7 @@
     border-radius: var(--ddd-radius-sm);
     white-space: nowrap;
     pointer-events: auto;
-    cursor: pointer;
+    cursor: grab;
     user-select: none;
     transition: filter var(--ddd-duration-fast);
   }
@@ -1363,7 +1367,7 @@
     padding: var(--ddd-space-4) var(--ddd-space-5);
     color: var(--ddd-fg-on-accent);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-    cursor: pointer;
+    cursor: grab;
     user-select: none;
     display: flex;
     flex-direction: column;

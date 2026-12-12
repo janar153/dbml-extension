@@ -52,6 +52,7 @@ export interface AppState {
   cameraAdopted: boolean;
   theme: 'light' | 'dark';
   ready: boolean;
+  importPreview: boolean;
   selection: Set<QualifiedName>;
   tooltip: TooltipState | null;
   /** Ephemeral view flag: render only PK + FK columns in tables. Not persisted. */
@@ -165,7 +166,7 @@ export interface AppActions {
   setTablePos(name: QualifiedName, x: number, y: number): void;
   setViewport(vp: Partial<ViewportLayout>): void;
   setTheme(kind: 'light' | 'dark'): void;
-  setPositionsBatch(entries: Array<[QualifiedName, { x: number; y: number }]>): void;
+  setPositionsBatch(entries: Array<[QualifiedName, { x: number; y: number }]>, labels?: Record<string, LabelLayout>): void;
   setGroup(name: string, patch: Partial<GroupLayout>): void;
   setTableHidden(name: QualifiedName, hidden: boolean): void;
   setTableColor(name: QualifiedName, color: string | null): void;
@@ -255,6 +256,7 @@ const initial: AppState = {
   cameraAdopted: false,
   theme: 'light',
   ready: false,
+  importPreview: false,
   selection: new Set(),
   tooltip: null,
   showOnlyPkFk: false,
@@ -317,10 +319,10 @@ const NO_DIFF = {
   diffCursor: -1,
 } satisfies Partial<AppState>;
 
-/** The canvas is read-only (pan/zoom only) during a merge OR any git overlay (time-travel / diff).
- *  Single predicate so every edit gate honors all three without scattering `||` checks (spec 14/16). */
+/** The canvas is read-only (pan/zoom only) for import snapshots, merges and Git overlays.
+ *  Single predicate so every edit gate honors these modes without scattering `||` checks (spec 14/16). */
 export function isCanvasReadOnly(s: AppState): boolean {
-  return s.mergeConflicts !== null || s.gitView !== null;
+  return s.importPreview || s.mergeConflicts !== null || s.gitView !== null;
 }
 
 export const store = createStore<AppState & AppActions>((set, get) => ({
@@ -400,7 +402,7 @@ export const store = createStore<AppState & AppActions>((set, get) => ({
       return { positions: next };
     });
   },
-  setPositionsBatch(entries) {
+  setPositionsBatch(entries, labels) {
     set((s) => {
       const next = new Map(s.positions);
       const names: QualifiedName[] = [];
@@ -409,7 +411,7 @@ export const store = createStore<AppState & AppActions>((set, get) => ({
         names.push(name);
       }
       recordPositionsDelta(s.positions, next, names);
-      return { positions: next };
+      return labels ? { positions: next, labelLayouts: labels } : { positions: next };
     });
   },
   setViewport(vp) {
@@ -918,6 +920,15 @@ function applyCommand(
     for (const [refId, layout] of edgeEntries) {
       if (layout) writeLayout(edgeLayouts, refId, { ...layout });
       else edgeLayouts.delete(refId);
+    }
+    if (cmd.labels) {
+      const labelLayouts = { ...s.labelLayouts };
+      for (const change of cmd.labels) {
+        const layout = direction === 'undo' ? change.from : change.to;
+        if (layout) labelLayouts[change.key] = layout;
+        else delete labelLayouts[change.key];
+      }
+      return { positions, edgeLayouts, labelLayouts };
     }
     return { positions, edgeLayouts };
   }

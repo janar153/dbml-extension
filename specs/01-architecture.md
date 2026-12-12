@@ -31,6 +31,20 @@
 | `watcher.ts` | `vscode.workspace.createFileSystemWatcher` para `.dbml` y `.dbml.layout.json`. |
 | `protocol.ts` | Tipos TypeScript de mensajes host↔webview. Compartido vía `src/shared/types.ts`. |
 
+### Importación de SQL
+
+El comando `dbml-extension.importSql` usa el archivo SQL activo, el seleccionado en el
+explorador o el indicado en el diálogo. El usuario elige PostgreSQL, MySQL/MariaDB o SQL Server.
+Si el script contiene `AUTO_INCREMENT` fuera de comentarios y literales, el selector recomienda
+MySQL/MariaDB. Si otro dialecto rechaza esa palabra clave, se reintenta automáticamente con MySQL/MariaDB y se informa al usuario del dialecto utilizado.
+El worker convierte el texto con `includeRecords: false`, valida el DBML y devuelve el modelo.
+No se ejecuta SQL. Si faltan tablas o falla el análisis, se informa del problema sin abrir un borrador.
+Las advertencias por sentencias que pueden omitirse son orientativas.
+
+El host abre un documento DBML sin guardar junto a una instantánea del diagrama.
+El panel de importación solo responde a `ready`. No registra observadores ni escribe un
+archivo de diseño. Para ver cambios posteriores, se guarda el borrador y se abre su diagrama.
+
 ## Módulos del webview (`src/webview/`)
 
 | Módulo | Responsabilidad |

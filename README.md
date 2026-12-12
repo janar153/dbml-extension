@@ -18,6 +18,12 @@ The same Bookshop schema in the VS Code theme and both printer-friendly appearan
 | --- | --- | --- |
 | [![Bookshop diagram using VS Code colors and colored table headers.](docs/media/diagram-theme-vscode.png)](docs/media/diagram-theme-vscode.png) | [![Bookshop diagram on a white canvas with PK and FK labels.](docs/media/diagram-theme-print-light.png)](docs/media/diagram-theme-print-light.png) | [![Bookshop diagram on a dark canvas with PK and FK labels.](docs/media/diagram-theme-print-dark.png)](docs/media/diagram-theme-print-dark.png) |
 
+### Import SQL as DBML
+
+Open a SQL file, run **DBML Extension: Import SQL as DBML…** from the Command Palette, and choose the source dialect. Review the DBML draft and diagram side by side before saving.
+
+![Importing a MySQL script in VS Code and previewing the generated DBML and the relationship between orders and customers.](docs/media/sql-import.gif)
+
 ### Move a relationship endpoint
 
 Select a relationship and drag its endpoint handle to any side of the table. The line reroutes as you drag.
@@ -96,6 +102,12 @@ If you are switching from dddbml, copy any customized VS Code settings from `ddd
 - Commit, discard or stash the diagram files only (`.dbml` + layout); browse history read-only; overlay a diff vs HEAD with inline column changes.
 - Layout-file merge conflicts are resolved in-diagram with ghost positions, never by hand-editing markers.
 
+**Import SQL**
+
+Right-click a `.sql` or `.ddl` file in Explorer and choose **Import SQL as DBML…**, or run the command from the Command Palette. The command uses the active SQL file if one is open. Choose PostgreSQL, MySQL / MariaDB, or SQL Server. For scripts using `AUTO_INCREMENT`, the picker recommends MySQL / MariaDB and the importer automatically retries with that dialect if another parser rejects the keyword. To convert the schema to another SQL dialect, save the DBML and run **Export Schema**.
+
+Review the unsaved DBML draft beside a read-only diagram of the initial conversion. Save the draft as a `.dbml` file and use **Open Diagram** to see subsequent edits. The extension parses SQL locally without executing it or importing data rows. Use a schema-only script and check constraints and dialect-specific constructs before saving. Warnings flag common omissions such as views, but cannot detect every conversion loss.
+
 **Export**
 - Schema → **TypeORM entities** (PostgreSQL dialect; more dialects pluggable). Export the whole schema or the selection.
 - **Export Schema** saves full-schema SQL for PostgreSQL, MySQL / MariaDB, Oracle, SQLite, and SQL Server. Use types, default expressions, and checks compatible with your target engine. SQLite stores named-schema tables in the same database, with names such as `billing.invoices`.
@@ -137,6 +149,7 @@ Keep the `.dbml` about **data** (tables, columns, refs, `records`, `Dep`) and le
 |---|---|
 | `DBML Extension: Open Diagram` | Open the diagram beside the active `.dbml`. |
 | `DBML Extension: Auto-arrange Diagram…` | Smart layout (all / new / selection) with edge ordering. |
+| `DBML Extension: Import SQL as DBML…` | Preview an SQL schema as an editable draft and a read-only ERD. |
 | `DBML Extension: Export Schema` | Export TypeORM entities or a full-schema SQL script. |
 | `DBML Extension: Export ERD` | PNG, SVG, PDF, or clipboard export. |
 | `DBML Extension: Reset Layout` | Drop saved positions and re-run auto-layout. |

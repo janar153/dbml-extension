@@ -1,4 +1,5 @@
 import { useEffect } from 'preact/hooks';
+import { startGroupDrag, type DragBatch } from '../drag/dragController';
 import { store } from '../state/store';
 import { memo } from 'preact/compat';
 import { schedulePersist } from '../persistence';
@@ -7,6 +8,7 @@ import { lodForZoom } from './lod';
 import { clearGroupLabel } from './collapsedGroupNode';
 
 interface GroupContainerProps {
+  batch?: DragBatch;
   name: string;
   x: number;
   y: number;
@@ -25,7 +27,7 @@ interface GroupContainerProps {
  *     and clicks on tables inside are unaffected.
  *   - Label is clickable: double-click collapses the group.
  */
-function GroupContainerImpl({ name, x, y, w, h, color, note }: GroupContainerProps) {
+function GroupContainerImpl({ batch, name, x, y, w, h, color, note }: GroupContainerProps) {
   useEffect(() => () => clearGroupLabel(name), [name]);
   const onLabelDblClick = (e: Event) => {
     e.stopPropagation();
@@ -60,10 +62,11 @@ function GroupContainerImpl({ name, x, y, w, h, color, note }: GroupContainerPro
       <div
         class="ddd-group-container__label"
         style={{ background: color }}
+        onPointerDown={(e) => startGroupDrag(e, name, e.currentTarget, batch)}
         onDblClick={onLabelDblClick}
         onMouseEnter={onLabelEnter}
         onMouseLeave={onLabelLeave}
-        title={note ?? `${name} (double-click label to collapse)`}
+        title={note ?? `${name} (drag to move, double-click label to collapse)`}
       >
         {name}
       </div>

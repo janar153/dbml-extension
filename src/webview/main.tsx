@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { store } from './state/store';
 import { App } from './app';
 import styleSource from './style.css?inline';
 import { postToHost } from './vscode';
@@ -18,6 +19,7 @@ window.addEventListener('error', (ev) => {
 });
 
 const root = document.getElementById('root');
+if (root?.hasAttribute('data-import-preview')) store.setState({ importPreview: true });
 if (root) render(<App post={postToHost} />, root);
 
 postToHost({ type: 'ready' });

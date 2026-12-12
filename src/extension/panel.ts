@@ -176,7 +176,7 @@ export class DiagramPanel {
         this.post({ type: 'layout:placeLabel', payload: { key, layout } });
       },
     });
-    this.webviewPanel.webview.html = this.renderHtml();
+    this.webviewPanel.webview.html = DiagramPanel.renderHtml(context, this.webviewPanel.webview);
     this.webviewPanel.webview.onDidReceiveMessage(
       (msg: WebviewToHost) => this.handleWebviewMessage(msg),
       null,
@@ -193,7 +193,7 @@ export class DiagramPanel {
 
     this.disposables.push(
       vscode.window.onDidChangeActiveColorTheme(() => {
-        this.post({ type: 'theme:change', payload: { kind: this.currentThemeKind() } });
+        this.post({ type: 'theme:change', payload: { kind: DiagramPanel.currentThemeKind() } });
       }),
       onSettingsChange(() => {
         this.post({ type: 'settings:loaded', payload: loadSettings() });
@@ -603,7 +603,7 @@ export class DiagramPanel {
     await this.sendSchema();
     this.maybePostMerge(); // after schema, so the ghost tables can render
     if (overlay && this.gitOverlay) this.post(overlay); // a merge found meanwhile takes over instead
-    this.post({ type: 'theme:change', payload: { kind: this.currentThemeKind() } });
+    this.post({ type: 'theme:change', payload: { kind: DiagramPanel.currentThemeKind() } });
     this.post({ type: 'settings:loaded', payload: loadSettings() });
     this.post({ type: 'exporters:list', payload: { exporters: listExporters() } });
     void this.sendGitStatus();
@@ -1418,7 +1418,7 @@ export class DiagramPanel {
     this.pendingPersist = null;
   }
 
-  private currentThemeKind(): 'light' | 'dark' {
+  private static currentThemeKind(): 'light' | 'dark' {
     return vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark ||
       vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast
       ? 'dark'
@@ -1441,13 +1441,33 @@ export class DiagramPanel {
     return parts[parts.length - 1] ?? 'diagram';
   }
 
-  private renderHtml(): string {
-    const webview = this.webviewPanel.webview;
+  /** A snapshot has no file watcher, sidecar or command handlers. Only hydrate on ready. */
+  static previewImport(context: vscode.ExtensionContext, filename: string, schema: Schema): void {
+    const panel = vscode.window.createWebviewPanel(
+      'dbml-extension.importPreview', 'SQL import snapshot — ' + filename,
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview')] },
+    );
+    const listener = panel.webview.onDidReceiveMessage((msg: WebviewToHost) => {
+      if (msg.type !== 'ready') return;
+      const messages: HostToWebview[] = [
+        { type: 'layout:loaded', payload: emptyLayout() },
+        { type: 'settings:loaded', payload: loadSettings() },
+        { type: 'theme:change', payload: { kind: DiagramPanel.currentThemeKind() } },
+        { type: 'schema:update', payload: { schema, parseError: null } },
+      ];
+      for (const message of messages) void panel.webview.postMessage(message);
+    });
+    panel.onDidDispose(() => listener.dispose());
+    panel.webview.html = DiagramPanel.renderHtml(context, panel.webview, true);
+  }
+
+  private static renderHtml(context: vscode.ExtensionContext, webview: vscode.Webview, preview = false): string {
     const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webview', 'webview.js'),
+      vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview', 'webview.js'),
     );
     const codiconUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webview', 'codicon.css'),
+      vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview', 'codicon.css'),
     );
     const nonce = generateNonce();
     const csp = [
@@ -1473,7 +1493,7 @@ export class DiagramPanel {
 </style>
 </head>
 <body>
-<div id="root"></div>
+<div id="root"${preview ? ' data-import-preview' : ''}></div>
 <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;

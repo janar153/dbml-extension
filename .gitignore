@@ -9,3 +9,5 @@ Thumbs.db
 test/
 .claude/**local.json
 .claude/skills/*-workspace/
+/.env
+/docs/feature-requests

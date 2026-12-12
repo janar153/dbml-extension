@@ -27,3 +27,6 @@ vite.config.mts
 pnpm-workspace.yaml
 *.vsix
 docs/audit-*.md
+
+.env
+**/.env

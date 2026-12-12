@@ -5,7 +5,7 @@ import { keyLabel, renderedRows, type DiffKind } from '../layout/tableRows';
 import type { LodLevel } from './lod';
 import { estimateSize } from '../layout/autoLayout';
 import { typeLabel } from '../layout/printTable';
-import { startDrag } from '../drag/dragController';
+import { startDrag, type DragBatch } from '../drag/dragController';
 import { columnAt, startFkDrag } from '../drag/fkDrag';
 import { countResettableSelectionEdges, resetSelectedEdges, runEdgeOrdering, runSmartLayout } from '../layout/smartLayout';
 import { schedulePersist } from '../persistence';
@@ -24,6 +24,7 @@ interface TableNodeProps {
   y: number;
   lod: LodLevel;
   selected: boolean;
+  batch?: DragBatch;
   color?: string;
   fkColumns?: Set<string>;
   foreignKeys?: Set<string>;
@@ -39,7 +40,7 @@ interface TableNodeProps {
   recordCount?: number;
 }
 
-function TableNodeImpl({ table, x, y, lod, selected, color, fkColumns, foreignKeys, diffStatus, dimmed, diffBase, columnDiff, recordCount }: TableNodeProps) {
+function TableNodeImpl({ batch, table, x, y, lod, selected, color, fkColumns, foreignKeys, diffStatus, dimmed, diffBase, columnDiff, recordCount }: TableNodeProps) {
   // The rect LOD sizes itself from estimateSize (density-dependent) instead of CSS, so the memoized
   // node must re-render on a density change or it keeps the previous density's box.
   useAppStore((s) => s.settings.ui.density);
@@ -51,7 +52,7 @@ function TableNodeImpl({ table, x, y, lod, selected, color, fkColumns, foreignKe
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; column?: string } | null>(null);
 
   const onPointerDown = (e: PointerEvent) => {
-    startDrag(e, table.name, e.currentTarget as HTMLElement);
+    startDrag(e, table.name, e.currentTarget as HTMLElement, batch);
   };
   const onDblClick = (e: MouseEvent) => {
     e.stopPropagation();

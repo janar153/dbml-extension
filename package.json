@@ -21,7 +21,7 @@
     "ddd"
   ],
   "main": "./dist/extension/extension/extension.js",
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.29.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -33,6 +33,11 @@
   },
   "contributes": {
     "commands": [
+      {
+        "command": "dbml-extension.importSql",
+        "title": "Import SQL as DBML…",
+        "category": "DBML Extension"
+      },
       {
         "command": "dbml-extension.openDiagram",
         "title": "Open Diagram",
@@ -126,6 +131,11 @@
         }
       ],
       "explorer/context": [
+        {
+          "when": "resourceExtname == .sql || resourceExtname == .ddl",
+          "command": "dbml-extension.importSql",
+          "group": "navigation"
+        },
         {
           "when": "resourceExtname == .dbml",
           "command": "dbml-extension.openDiagram",
@@ -269,6 +279,7 @@
   },
   "activationEvents": [
     "onLanguage:dbml",
+    "onCommand:dbml-extension.importSql",
     "onCommand:dbml-extension.openDiagram",
     "onCommand:dbml-extension.exportSchema"
   ],
@@ -288,23 +299,23 @@
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.4",
-    "@dbml/core": "^13.0.0",
+    "@dbml/core": "^13.1.1",
     "@vscode/codicons": "^0.0.46-24",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "pdf-lib": "^1.17.1",
-    "preact": "^11.2.0",
+    "preact": "^11.3.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }

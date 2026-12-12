@@ -1,5 +1,6 @@
 import type { ParseJob, ParseReply } from './parseClient';
 import { parseDbml } from './parser';
+import { importSql } from './sqlImport';
 import { generateSql } from './exporters/generateSql';
 import { computeSchemaEdit } from './schemaEdits';
 import { findColumnLocation, findTableLine, findTableDeclarationRanges } from './tableLocation';
@@ -9,6 +10,7 @@ export function runParseJob(job: ParseJob): ParseReply {
   const id = job.id;
   switch (job.op) {
     case 'parse': return { id, op: 'parse', value: parseDbml(job.source, job.project) };
+    case 'importSql': return { id, op: 'importSql', value: importSql(job.source, job.dialect) };
     case 'sql': {
       try {
         return { id, op: 'sql', value: { ok: true, ...generateSql(job.source, job.dialect, job.project) } };

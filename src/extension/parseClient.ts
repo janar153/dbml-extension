@@ -1,5 +1,5 @@
 import type { QualifiedName } from '../shared/types';
-import type { parseDbml } from './parser';
+import type { DbmlIssue, parseDbml } from './parser';
 import type { DbmlProject } from './dbmlProject';
 import type { SchemaEditIntent, SchemaEditResult } from './schemaEdits';
 import type { TableDeclarationRange } from './tableLocation';
@@ -13,6 +13,7 @@ export type ParseResult = ReturnType<typeof parseDbml>;
  * lookup or edit computed from it (go-to-source, document links, spec 19 schema edits).
  */
 export interface ParseOps {
+  diagnostics: { request: { source: string; project?: DbmlProject }; result: DbmlIssue[] };
   importSql: { request: { source: string; dialect: ImportDialect }; result: ImportResult };
   parse: { request: { source: string; project?: DbmlProject }; result: ParseResult };
   sql: { request: { source: string; dialect: SqlDialect; project?: DbmlProject }; result: { ok: true; sql: string; warnings: string[] } | { ok: false; message: string } };
@@ -57,6 +58,7 @@ export interface ParseClient {
 function crashReply(job: Job, message: string): ParseReply {
   const id = job.id;
   switch (job.request.op) {
+    case 'diagnostics': return { id, op: 'diagnostics', value: [] };
     case 'parse': return { id, op: 'parse', value: { schema: null, error: { message } } };
     case 'importSql': return { id, op: 'importSql', value: { ok: false, message } };
     case 'sql': return { id, op: 'sql', value: { ok: false, message } };

@@ -45,6 +45,10 @@ El host abre un documento DBML sin guardar junto a una instantánea del diagrama
 El panel de importación solo responde a `ready`. No registra observadores ni escribe un
 archivo de diseño. Para ver cambios posteriores, se guarda el borrador y se abre su diagrama.
 
+## Diagnósticos
+
+El worker valida cada editor DBML al abrirlo y tras 250 ms sin cambios. Problems muestra los errores con sus rangos. Se descartan respuestas obsoletas y se limpian los errores al corregir o cerrar el documento.
+
 ## Módulos del webview (`src/webview/`)
 
 | Módulo | Responsabilidad |

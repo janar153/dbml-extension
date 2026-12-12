@@ -1,5 +1,5 @@
 import type { ParseJob, ParseReply } from './parseClient';
-import { parseDbml } from './parser';
+import { dbmlIssues, parseDbml } from './parser';
 import { importSql } from './sqlImport';
 import { generateSql } from './exporters/generateSql';
 import { computeSchemaEdit } from './schemaEdits';
@@ -9,6 +9,7 @@ import { findColumnLocation, findTableLine, findTableDeclarationRanges } from '.
 export function runParseJob(job: ParseJob): ParseReply {
   const id = job.id;
   switch (job.op) {
+    case 'diagnostics': return { id, op: 'diagnostics', value: dbmlIssues(job.source, job.project) };
     case 'parse': return { id, op: 'parse', value: parseDbml(job.source, job.project) };
     case 'importSql': return { id, op: 'importSql', value: importSql(job.source, job.dialect) };
     case 'sql': {

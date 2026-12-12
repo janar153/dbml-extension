@@ -334,6 +334,7 @@ export const commands = {
 };
 
 export const languages = {
+  createDiagnosticCollection: () => ({ set() {}, delete() {}, dispose() {} }),
   registerDocumentLinkProvider(selector: unknown, provider: (typeof fake.linkProviders)[number]['provider']) {
     fake.linkProviders.push({ selector, provider });
     return { dispose: () => undefined };
@@ -394,6 +395,7 @@ export const workspace = {
     update: () => Promise.resolve(),
   }),
   onDidChangeConfiguration: noopEvent,
+  onDidOpenTextDocument: noopEvent,
   onDidCloseTextDocument: noopEvent,
   workspaceFolders: undefined,
 };

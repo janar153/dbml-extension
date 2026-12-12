@@ -8,6 +8,8 @@ Editor language support adapts [vscode-dbml by Matthew Meyers](https://github.co
 
 Interactive diagram for `.dbml` files, rendered beside the editor. The **source of truth stays in your `.dbml`**: you write it in the editor, and the diagram only applies small, minimal text edits when you ask for them (new table, new FK, delete). Table positions, group colors and edge shapes live in a sibling JSON file with deterministic formatting, so your team reviews the diagram in the same PR as the schema.
 
+VS Code reports DBML errors in **Problems** as you type, even without an open diagram.
+
 ## DBML in action
 
 ### Three diagram appearances

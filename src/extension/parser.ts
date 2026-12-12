@@ -491,3 +491,26 @@ export function stableRefId(
   const b = `${tgtTable}(${[...tgtCols].sort().join(',')})`;
   return a < b ? `${a}->${b}` : `${b}->${a}`;
 }
+
+interface DiagnosticPoint { line: number; column: number }
+export interface DbmlIssue { message: string; start: DiagnosticPoint; end: DiagnosticPoint }
+
+/** Compiler locations are one-based. Never attribute a module's range to its importer. */
+export function dbmlIssues(source: string, project?: DbmlProject): DbmlIssue[] {
+  try {
+    if (project) projectParser(source, project, new Set()).parseDbmlProject(project.entry);
+    else Parser.parse(source, 'dbmlv2');
+    return [];
+  } catch (error) {
+    const data = error as { diags?: Array<{ filepath?: string; message: string;
+      location?: { start: DiagnosticPoint; end?: DiagnosticPoint } }> };
+    const position = (point: DiagnosticPoint) => ({
+      line: Math.max(0, point.line - 1), column: Math.max(0, point.column - 1),
+    });
+    if (data?.diags?.length) return data.diags.flatMap(({ filepath, message, location }) => {
+      if (!location || (project && filepath && filepath !== project.entry)) return [];
+      return [{ message, start: position(location.start), end: position(location.end ?? location.start) }];
+    });
+    return [{ message: toParseError(error).message, start: { line: 0, column: 0 }, end: { line: 0, column: 1 } }];
+  }
+}

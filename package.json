@@ -34,6 +34,11 @@
   "contributes": {
     "commands": [
       {
+        "command": "dbml-extension.importSqlite",
+        "title": "Import SQLite Database as DBML…",
+        "category": "DBML Extension"
+      },
+      {
         "command": "dbml-extension.importSql",
         "title": "Import SQL as DBML…",
         "category": "DBML Extension"
@@ -279,6 +284,7 @@
   },
   "activationEvents": [
     "onLanguage:dbml",
+    "onCommand:dbml-extension.importSqlite",
     "onCommand:dbml-extension.importSql",
     "onCommand:dbml-extension.openDiagram",
     "onCommand:dbml-extension.exportSchema"

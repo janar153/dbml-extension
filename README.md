@@ -110,6 +110,10 @@ Right-click a table and choose **Focus relationships**. Adjust the hop count, sc
 - Commit, discard or stash the diagram files only (`.dbml` + layout); browse history read-only; overlay a diff vs HEAD with inline column changes.
 - Layout-file merge conflicts are resolved in-diagram with ghost positions, never by hand-editing markers.
 
+**Import SQLite Database as DBML…**
+
+Choose this command in the Command Palette and pick a local SQLite database. The extension host needs Node.js with built-in SQLite support. The importer opens a read-only connection and reads table and key metadata only. Review the unsaved DBML draft beside the diagram before saving. Views, triggers, CHECK expressions, generated expressions, partial indexes, and foreign key actions are outside this import.
+
 **Import SQL**
 
 Right-click a `.sql` or `.ddl` file in Explorer and choose **Import SQL as DBML…**, or run the command from the Command Palette. The command uses the active SQL file if one is open. Choose PostgreSQL, MySQL / MariaDB, or SQL Server. For scripts using `AUTO_INCREMENT`, the picker recommends MySQL / MariaDB and the importer automatically retries with that dialect if another parser rejects the keyword. To convert the schema to another SQL dialect, save the DBML and run **Export Schema**.

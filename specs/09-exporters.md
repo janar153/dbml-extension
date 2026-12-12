@@ -354,3 +354,10 @@ Defaults se sobre-escriben por `settings.export.typeorm.*` cuando hay setting co
   - Snapshot scope='selected' subset → warning por refs cortadas; columna FK preservada.
 
 - Smoke manual: pegar output en proyecto TypeORM real, `tsc --noEmit` debe pasar contra `typeorm` instalado.
+
+### Importar metadatos de SQLite
+
+El comando Import SQLite Database as DBML abre un archivo local en modo de solo lectura con node:sqlite.
+El worker consulta únicamente PRAGMA de metadatos para tablas, columnas, índices y claves foráneas.
+Valida el DBML antes de abrir un borrador sin guardar y una vista previa del diagrama.
+No lee registros ni ejecuta SQL almacenado en el archivo. No importa vistas, disparadores ni expresiones CHECK.

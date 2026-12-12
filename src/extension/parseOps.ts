@@ -2,6 +2,7 @@ import { outline } from './outline';
 import { completions, definitions, references } from './languageTools';
 import type { ParseJob, ParseReply } from './parseClient';
 import { dbmlIssues, parseDbml } from './parser';
+import { importSqlite } from './sqliteImport';
 import { importSql } from './sqlImport';
 import { generateSql } from './exporters/generateSql';
 import { computeSchemaEdit } from './schemaEdits';
@@ -23,6 +24,7 @@ export function runParseJob(job: ParseJob): ParseReply {
       references(job.source, job.cursor, job.project, job.files, job.includeDeclaration)) };
     case 'definitions': return { id, op: 'definitions', value: editorResults(() => definitions(job.source, job.cursor, job.project)) };
     case 'parse': return { id, op: 'parse', value: parseDbml(job.source, job.project) };
+    case 'importSqlite': return { id, op: 'importSqlite', value: importSqlite(job.path) };
     case 'importSql': return { id, op: 'importSql', value: importSql(job.source, job.dialect) };
     case 'sql': {
       try {

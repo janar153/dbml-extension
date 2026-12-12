@@ -19,6 +19,7 @@ export interface ParseOps {
   completions: { request: { source: string; cursor: import('./languageTools').Cursor; project?: DbmlProject }; result: import('./languageTools').Suggestion[] };
   outline: { request: { source: string }; result: import('./outline').OutlineEntry[] };
   diagnostics: { request: { source: string; project?: DbmlProject }; result: DbmlIssue[] };
+  importSqlite: { request: { path: string }; result: ImportResult };
   importSql: { request: { source: string; dialect: ImportDialect }; result: ImportResult };
   parse: { request: { source: string; project?: DbmlProject }; result: ParseResult };
   sql: { request: { source: string; dialect: SqlDialect; project?: DbmlProject }; result: { ok: true; sql: string; warnings: string[] } | { ok: false; message: string } };
@@ -69,6 +70,7 @@ function crashReply(job: Job, message: string): ParseReply {
     case 'references': return { id, op: 'references', value: [] };
     case 'definitions': return { id, op: 'definitions', value: [] };
     case 'parse': return { id, op: 'parse', value: { schema: null, error: { message } } };
+    case 'importSqlite': return { id, op: 'importSqlite', value: { ok: false, message } };
     case 'importSql': return { id, op: 'importSql', value: { ok: false, message } };
     case 'sql': return { id, op: 'sql', value: { ok: false, message } };
     case 'locate': return { id, op: 'locate', value: null };

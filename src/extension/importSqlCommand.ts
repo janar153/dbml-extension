@@ -58,3 +58,26 @@ export async function importSqlCommand(context: vscode.ExtensionContext, arg?: u
     void vscode.window.showErrorMessage('Could not import SQL. ' + (error instanceof Error ? error.message : String(error)));
   }
 }
+
+export async function importSqliteCommand(context: vscode.ExtensionContext, arg?: unknown): Promise<void> {
+  const uri = arg instanceof vscode.Uri ? arg : (await vscode.window.showOpenDialog({
+    title: 'Import SQLite Database as DBML', canSelectMany: false,
+    filters: { SQLite: ['sqlite', 'sqlite3', 'db', 'db3'], 'All files': ['*'] },
+  }))?.[0];
+  if (!uri) return;
+  if (uri.scheme !== 'file') {
+    void vscode.window.showErrorMessage('Select a local SQLite database.');
+    return;
+  }
+  try {
+    const result = await parseRequest({ op: 'importSqlite', path: uri.fsPath }, 'sqlite:' + uri.toString());
+    if (!result) return;
+    if (!result.ok) throw Error(result.message);
+    const draft = await vscode.workspace.openTextDocument({ language: 'dbml', content: result.dbml });
+    await vscode.window.showTextDocument(draft, { preview: false });
+    DiagramPanel.previewImport(context, basename(uri.path), result.schema);
+    if (result.warnings.length) void vscode.window.showWarningMessage('Review omitted SQLite metadata: ' + result.warnings.join(', '));
+  } catch (error) {
+    void vscode.window.showErrorMessage('Could not import SQLite. ' + (error instanceof Error ? error.message : String(error)));
+  }
+}

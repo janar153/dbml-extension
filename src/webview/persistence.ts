@@ -59,7 +59,11 @@ let viewportTimer: ReturnType<typeof setTimeout> | null = null;
 // message so a camera never rides a layout write, and not gated by read-only (panning a past
 // revision or a merge is still this user's camera).
 store.subscribe((s, prev) => {
-  if (s.viewport === prev.viewport) return;
+  if (s.relationshipFocus) {
+    if (viewportTimer) clearTimeout(viewportTimer);
+    return;
+  }
+  if (s.viewport === prev.viewport && !prev.relationshipFocus) return;
   if (viewportTimer) clearTimeout(viewportTimer);
   viewportTimer = setTimeout(() => {
     viewportTimer = null;

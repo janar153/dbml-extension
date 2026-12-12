@@ -116,10 +116,14 @@ export function startFkDrag(e: PointerEvent, from: ColumnRef, port: HTMLElement)
 }
 
 /** The cardinality pick: posts the pending FK and closes the prompt. */
-export function commitRefDraft(op: RefOp): void {
+export function commitRefDraft(op: RefOp | 'dependency'): void {
   const s = store.getState();
   const draft = s.refDraft;
   s.setRefDraft(null);
   if (!draft || isCanvasReadOnly(s)) return;
+  if (op === 'dependency') {
+    postToHost({ type: 'schema:addDep', payload: { from: draft.from, to: draft.to } });
+    return;
+  }
   postToHost({ type: 'schema:addRef', payload: { from: draft.from, to: draft.to, op } });
 }

@@ -1,149 +1,138 @@
-# DBML Extension — DBML diagrams for VS Code, Git-friendly, DDD-aware
+# DBML Extension for VS Code
 
-[GitHub repository](https://github.com/janar153/dbml-extension) · [Report an issue](https://github.com/janar153/dbml-extension/issues)
+**See your database schema as you type.** Open a live entity relationship diagram (ERD) beside your DBML, follow foreign keys across tables, and jump straight back to the column you want to change. Already have a database? Start from a SQL script or a local SQLite file.
 
-DBML Extension is an independently maintained fork of [dddbml by TWulfZ](https://github.com/TWulfZ/dddbml). See [LICENSE](LICENSE) for the original MIT license and copyright notice.
+[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=janar153.dbml-extension) · [Try the Bookshop example](examples/bookshop.dbml) · [What’s new in 2.0.3](CHANGELOG.md) · [Report an issue](https://github.com/janar153/dbml-extension/issues)
 
-Editor language support adapts [vscode-dbml by Matthew Meyers](https://github.com/mattmeyers/vscode-dbml). See its [MIT license and copyright notice](THIRD-PARTY-LICENSE-vscode-dbml.txt).
+![DBML source and its interactive database diagram side by side in VS Code.](docs/media/dbml-diagram-preview.png)
 
-Interactive diagram for `.dbml` files, rendered beside the editor. The **source of truth stays in your `.dbml`**: you write it in the editor, and the diagram only applies small, minimal text edits when you ask for them (new table, new FK, delete). Table positions, group colors and edge shapes live in a sibling JSON file with deterministic formatting, so your team reviews the diagram in the same PR as the schema.
+## Open your first diagram
 
-## DBML in action
+1. In VS Code, open **Extensions**, search for `@id:janar153.dbml-extension`, and choose **Install**.
+2. Open a `.dbml` file or paste the example below into a new file and save it as `shop.dbml`.
+3. Run **DBML Extension: Open Diagram** from the Command Palette or click the diagram icon in the editor title bar.
+4. Add a column under `orders`. The diagram updates before you save. Double-click a column in the diagram to return to its declaration.
 
-### Three diagram appearances
+```dbml
+Table customers {
+  id int [pk]
+  email varchar [unique]
+}
 
-The same Bookshop schema in the VS Code theme and both printer-friendly appearances.
+Table orders {
+  id int [pk]
+  customer_id int [not null, ref: > customers.id]
+  placed_at timestamp
+}
+```
+
+[Import a database](#import-a-database) · [Explore relationships](#explore-relationships) · [Edit DBML](#edit-dbml) · [Arrange the diagram](#arrange-the-diagram) · [Export](#export) · [Work with Git](#work-with-git)
+
+## Import a database
+
+| Starting point | Command Palette action | What it reads |
+| --- | --- | --- |
+| PostgreSQL, MySQL / MariaDB, or SQL Server | **DBML Extension: Import SQL as DBML…** | Schema definitions in a local `.sql` or `.ddl` script |
+| SQLite | **DBML Extension: Import SQLite Database as DBML…** | Tables, columns, indexes, and keys through a read-only connection |
+
+Both commands open an **unsaved DBML draft** beside a read-only diagram of the initial import. Review the conversion, save the draft as a `.dbml` file, then run **Open Diagram** for live updates.
+
+![A MySQL script becomes an editable DBML draft and a diagram connecting customers and orders.](docs/media/sql-import.gif)
+
+**SQL scripts.** Right-click a script in Explorer to start the import. The extension parses it locally without executing SQL or importing rows. Use a schema-only export and check dialect-specific constraints before saving. For `AUTO_INCREMENT`, the importer suggests MySQL and retries that dialect if another parser rejects the keyword. [Try the sample SQL script](examples/test.sql).
+
+**SQLite files.** Choose a local database file. The extension reads metadata only and requires a VS Code extension host with built-in `node:sqlite`. Review views, triggers, CHECK and generated expressions, partial or expression indexes, and foreign key actions separately. These are outside the SQLite import.
+
+## Explore relationships
+
+**Which tables depend on an order?** Right-click `orders` in the [Bookshop example](examples/bookshop.dbml) and choose **Focus relationships**. One hop shows customers and order items. Increase the depth to two to include books. Filter by schema or link type, then press **Esc** to restore your previous view.
+
+![Focus relationships shows orders and the two tables one hop away, with controls for depth, schema, and links.](docs/media/relationship-focus.png)
+
+**What does a column allow?** Hover over an enum column for its allowed values, including imported enums. Right-click and choose **Inspect column** or **Inspect table** to see defaults, notes, indexes, and checks. For DBML `records`, click the row-count badge to preview sample data.
+
+![Inspecting orders.status shows the pending default, four allowed values, a shipping note, and the table index.](docs/media/column-inspector.png)
+
+Hover over a relationship to see the columns, cardinality, and update or delete actions. Crow’s-foot markers show whether each end allows zero, one, or many records. Use **PK/FK columns only** to simplify a busy diagram.
+
+## Edit DBML
+
+VS Code highlights DBML syntax, offers snippets, and reports errors in **Problems** even when the diagram is closed. While you fix a syntax error, the diagram keeps the last valid schema visible.
+
+| In the editor | Action |
+| --- | --- |
+| Ctrl+Space | Suggest tables, reference columns, and enum types |
+| F12 | Jump to a table, column, or enum declaration |
+| Shift+F12 | Find references across DBML modules |
+| F2 | Rename a symbol and its matching uses, with conflict checks |
+| Outline and breadcrumbs | Navigate tables, columns, groups, enums, and enum values |
+| Ctrl+click a table block | Focus the table in the diagram |
+
+![DBML syntax highlighting for tables, columns, and references in VS Code.](docs/media/dbml-language-support.png)
+
+In trusted local workspaces, the live diagram follows `use` and `reuse` and previews unsaved edits in imported modules. Keep modules inside the workspace folder, or alongside the entry file and its subfolders when working without a workspace. Diagram-assisted edits and Git revision views work on a single file. Edit imported declarations in the source editor.
+
+### Make changes from the diagram
+
+- Right-click empty space and choose **New table here**. Create a table inside a group to add it to that `TableGroup`.
+- Right-click a table and choose **Add field** to start a new column in the editor.
+- Drag the dot on a column’s right edge onto another column. Choose a cardinality for a foreign key or **Create dependency** to draw a directed `Dep` from the first column to the second. Dependencies leave foreign keys unchanged.
+- Right-click a table, field, or relationship to delete it. Review affected items before confirming. Use **Ctrl+Z** in the diagram to undo.
+
+Dashed arrows show data lineage. Dependencies between columns of the same table loop outside the table, including in exports. Toggle **Diagram Views → Dependencies** to hide or show them.
+
+## Arrange the diagram
+
+![Moving a table while relationship lines follow it.](docs/media/dbml-in-action.gif)
+
+| Goal | Gesture or command |
+| --- | --- |
+| Move several tables | Hold Shift, Ctrl, or Cmd and click tables, then drag a selected table |
+| Select an area | Shift+drag on empty space. Press Esc to clear the selection |
+| Move a whole group | Drag the TableGroup label or its collapsed node |
+| Move everything | Focus the canvas, press Ctrl+A or Cmd+A, then drag a selected item |
+| Arrange a large schema | Run **Auto-arrange Diagram…** for all, new, or selected tables |
+| Pan and zoom | Hold Space and drag, or use the middle mouse button. Scroll to zoom |
+| Fit or reset the view | Ctrl+1 to fit, Ctrl+0 to reset |
+| Undo or redo | Ctrl+Z or Ctrl+Shift+Z |
+
+Use **Diagram Views** to find tables, hide individual tables, or collapse a bounded context into one node. Zoom out for a simplified overview. Adjust zoom limits, density, grid snapping, and layout spacing in **Settings** or search VS Code settings for `dbml-extension`.
+
+### Route a relationship
+
+Drag an endpoint to any side of a table, slide a segment, or drag a handle to add a bend. Double-click a bend to remove it. Right-click the line for **Edge color** or **Reset line**.
+
+![Moving a relationship endpoint from the left side to the top of the books table.](docs/media/diagram-edge-endpoint.gif)
+
+### Choose a diagram theme
+
+Table header colors work in all three appearances. Select a preview to see it at full size.
 
 | VS Code theme | Printer-friendly light | Printer-friendly dark |
 | --- | --- | --- |
 | [![Bookshop diagram using VS Code colors and colored table headers.](docs/media/diagram-theme-vscode.png)](docs/media/diagram-theme-vscode.png) | [![Bookshop diagram on a white canvas with PK and FK labels.](docs/media/diagram-theme-print-light.png)](docs/media/diagram-theme-print-light.png) | [![Bookshop diagram on a dark canvas with PK and FK labels.](docs/media/diagram-theme-print-dark.png)](docs/media/diagram-theme-print-dark.png) |
 
-### Move a relationship endpoint
+## Export
 
-Select a relationship and drag its endpoint handle to any side of the table. The line reroutes as you drag.
+| Command | Output |
+| --- | --- |
+| **Export Schema** | Full-schema SQL for PostgreSQL, MySQL / MariaDB, SQL Server, Oracle, or SQLite |
+| **Export Schema** | TypeORM entities for PostgreSQL from all or selected tables |
+| **Export ERD** | PNG, SVG, single-page PDF, or a clipboard image of the diagram, current view, or selection |
 
-![A relationship from authors to books reroutes as its endpoint moves from the left edge to the top of the books table.](docs/media/diagram-edge-endpoint.gif)
+Choose SVG for large diagrams or the printer-friendly option for handouts. PDF embeds a raster rendering at the selected resolution. Check types, defaults, and constraints against the target SQL dialect. SQLite exports use names such as `billing.invoices` for tables in named schemas.
 
-### Move tables
+## Work with Git
 
-![Dragging a table in the bookshop diagram while its relationship lines follow.](docs/media/dbml-in-action.gif)
+Commit `schema.dbml` and `schema.dbml.layout.json` together. The DBML describes your data. The adjacent JSON file stores shared positions, colors, and line bends. Your zoom, camera position, and hidden or collapsed groups stay local to VS Code.
 
-### Side-by-side diagram
-
-![The bookshop diagram open beside its DBML source in VS Code.](docs/media/dbml-diagram-preview.png)
-
-### DBML syntax highlighting
-
-![A DBML file with syntax-highlighted tables, columns, and references in VS Code.](docs/media/dbml-language-support.png)
-
-Built for:
-
-- **DDD projects** — every `TableGroup` is a bounded context you can hide, collapse or color.
-- **Large schemas** — viewport culling + level of detail keep pan/zoom smooth on thousands of tables.
-- **Git-based teams** — sorted keys, integer coordinates, no view-state noise; conflicts on the layout file are resolved inside the diagram.
-
-## Install
-
-Run `pnpm run package` from the repository root to build a VSIX in `packages/`.
-The five most recently built release archives are retained, including releases
-from before the rename. Rebuilding the same version replaces its archive.
-
-```bash
-code --install-extension packages/dbml-extension-<version>.vsix
-```
-
-Open a `.dbml` file and run **`DBML Extension: Open Diagram`** (command palette or the editor-title icon).
-
-If you are switching from dddbml, copy any customized VS Code settings from `dddbml.*` to `dbml-extension.*` and update any custom keybindings that reference the old command IDs. Existing DBML and layout files work with DBML Extension.
-
-## Features
-
-**DBML editor**
-
-- Native syntax highlighting for `.dbml` files, with line and block comments, bracket matching, auto-closing pairs, and snippets for common declarations. The grammar covers database structure, diagram views and metadata, lineage, architecture, and module syntax.
-- Open the diagram beside the editor with **DBML Extension: Open Diagram**. In trusted workspaces, live diagrams resolve `use` and `reuse` across local DBML files and refresh when a dependency is saved. Modules must stay within the containing workspace folder, or the entry file's folder when opened on its own.
-- Multi-file rendering is available in the live diagram. Source edits, SQL export, and Git revision views still use their existing single-file paths. Edit imported definitions in the source editor.
-
-**Canvas**
-- Tables, refs and groups parsed with the official `@dbml/core` in a background worker; tables with no saved position are arranged by bounded context.
-- Pan by left-dragging empty canvas when no tables are selected. Middle-click, `Space` + drag, and the hand tool also pan. Zoom with the wheel, `Ctrl+=` / `Ctrl+-`, fit with `Ctrl+1`, reset with `Ctrl+0`.
-- Drag tables; use `Shift` + drag on empty space to box-select or add to a selection (`Esc` clears it). With tables selected, ordinary empty-space dragging also box-selects. Undo/redo with `Ctrl+Z` / `Ctrl+Shift+Z`.
-- Two detail levels by zoom: full tables, or colored rectangles for a bird's-eye view (threshold configurable).
-- Double-click a table header (or a column) to jump to its declaration in the `.dbml`; `Ctrl`+click anywhere in a `Table` block in the editor to focus it in the diagram.
-
-**Relationships**
-- Orthogonal edges that leave and enter at the FK/PK column rows, with crow's-foot / bar cardinality markers. Like dbdiagram, edges always leave from the left/right sides: a Z across a wide gap, an S when the tables are close, and a C around the right side once they overlap. Self-references draw as nested loops.
-- Edit an edge by sliding a segment or dragging a ghost handle to add a notch; drag an endpoint to any position along the left, right, top, or bottom table border; recolor; "Reset line" to tidy.
-- **Auto-arrange** (whole diagram or the selection) with an obstacle-avoiding edge router, cancelable with real progress.
-
-**Assisted editing** (writes your `.dbml` with minimal edits; `Ctrl+Z` in the diagram undoes them)
-- Right-click empty canvas → **New table here**: name it and it appears where you clicked (inside a group box it joins that `TableGroup`).
-- Right-click a table → **Add field** opens the editor on a new line in that table.
-- Drag the dot on a column's right edge onto another column to create a reference, then pick the cardinality.
-- Delete a table, a field or a relation from its context menu, with a confirmation listing what else goes with it.
-- Tip: enable VS Code **Auto Save** so the diagram and the file stay in sync.
-
-**DBML `records` and `Dep`**
-- Tables with sample `records` show a row-count badge; click it for a read-only grid of the values.
-- `Dep` blocks (`Dep: a -> b`, `Dep: a.col -> b.col`) draw as dashed curved arrows, separate from FK refs. Select one to add, move (drag) or delete (double-click) bend points; toggle them in **Diagram Views → Dependencies**.
-
-**Bounded contexts (`TableGroup`)**
-- Dashed container per group; collapse to a single node with aggregated edges; hide a group or a single table.
-- Per-group, per-table and per-edge colors from a palette, or any color via the eyedropper chip.
-- **Diagram Views** panel: search, hide/show all, collapse/expand all, per-table visibility.
-
-**Git, from the canvas**
-- Commit, discard or stash the diagram files only (`.dbml` + layout); browse history read-only; overlay a diff vs HEAD with inline column changes.
-- Layout-file merge conflicts are resolved in-diagram with ghost positions, never by hand-editing markers.
-
-**Export**
-- Schema → **TypeORM entities** (PostgreSQL dialect; more dialects pluggable). Export the whole schema or the selection.
-- **Export Schema** saves full-schema SQL for PostgreSQL, MySQL / MariaDB, Oracle, SQLite, and SQL Server. Use types, default expressions, and checks compatible with your target engine. SQLite stores named-schema tables in the same database, with names such as `billing.invoices`.
-- **Export ERD** saves PNG, SVG, or PDF, or copies an image to the clipboard. Choose the whole diagram, current view, or selection. Prefer SVG for very large diagrams.
-
-**Settings** — zoom step and limits, LOD threshold, UI density, snap-to-grid, layout spacing and export defaults, editable from the in-app Settings panel or VS Code settings (`dbml-extension.*`).
-
-## Layout file
-
-For `schema.dbml` the extension writes `schema.dbml.layout.json` next to it:
-
-```json
-{
-  "version": 1,
-  "tables": {
-    "public.orders": { "x": 480, "y": 80 },
-    "public.users": { "x": 120, "y": 80, "color": "#8b5cf6" }
-  },
-  "groups": {
-    "billing": { "color": "#D0E8FF" }
-  },
-  "edges": {
-    "public.orders::user_id|public.users::id": {
-      "waypoints": [{ "x": 360, "y": 120 }]
-    }
-  }
-}
-```
-
-Only shared design goes into this file. Your camera position and which groups you hid or collapsed are per-user view state, stored in VS Code's global storage, so pan/zoom never dirties the repo. The writer sorts keys, rounds coordinates to integers, omits defaults, uses LF + trailing newline and writes atomically. Moving three tables changes three lines.
+From the canvas, review column changes against HEAD, browse history, or commit, stash, and discard changes to the diagram files. Resolve layout conflicts visually by choosing between the proposed positions.
 
 ## Design vs data
 
-Keep the `.dbml` about **data** (tables, columns, refs, `records`, `Dep`) and let the layout file carry **design** (positions, colors, bend points). A DBML `headercolor` is honored as a fallback, but it is never copied into the layout file: the moment you pick a table color in the diagram, the layout color wins and DBML Extension shows a one-time notice. Choosing colors in the UI keeps diagram tweaks out of your schema diffs and lets several people restyle the diagram without touching the source of truth.
+A color picked in the diagram overrides the table’s DBML `headercolor`. **Reset** restores the DBML color, then the group or theme fallback. Changing a color in the diagram leaves your schema text untouched.
 
-## Commands
-
-| Command | Effect |
-|---|---|
-| `DBML Extension: Open Diagram` | Open the diagram beside the active `.dbml`. |
-| `DBML Extension: Auto-arrange Diagram…` | Smart layout (all / new / selection) with edge ordering. |
-| `DBML Extension: Export Schema` | Export TypeORM entities or a full-schema SQL script. |
-| `DBML Extension: Export ERD` | PNG, SVG, PDF, or clipboard export. |
-| `DBML Extension: Reset Layout` | Drop saved positions and re-run auto-layout. |
-| `DBML Extension: Prune orphan layout entries` | Remove layout entries whose table or group no longer exists. |
-| `DBML Extension: Zoom In / Zoom Out / Reset View / Fit to Content` | Viewport commands, bound to the shortcuts above while the diagram is focused. |
-
-Drag a database dependency line or an architecture link to add a bend. Click the line to reveal its handles, drag a handle to reposition it, or double-click it to remove the bend. Drag either endpoint handle to move the attachment around the node or table. Bends and attachments are saved in the layout sidecar. Select or right-click a line for **Reset line** and **Edge color**.
+Use **Prune orphan layout entries** to remove stale entries after deleting tables or groups. **Reset Layout** drops saved positions and runs auto-layout again.
 
 ## System architecture diagrams
 
@@ -162,76 +151,18 @@ Link: clients > api [proto: HTTPS, host: 'api.example.test']
 Link: api > db
 ```
 
-Edit nodes, links, groups, and notes in the DBML source. The canvas arranges them automatically and saves manual positions in the adjacent `.dbml.layout.json`. Drag a group to move its contents together. Use **Export ERD** for PNG, SVG, or PDF. SVG and PDF share the printer-friendly option. PDF places a raster rendering of the SVG on a single page at the selected resolution.
+Edit nodes, links, groups, and notes in the source. Drag a group to move its contents together. Use local image files or embedded image data for custom icons. Remote URLs fall back to the default symbol.
 
-For custom node icons, use an image filename beside the DBML file or an embedded image data URI. Remote icon URLs use the role's default symbol.
+[Open the library architecture example](examples/library-architecture.dbml) · [Architecture syntax](https://dbml.dbdiagram.io/syntax/system-architecture/)
 
-See the [DBML system architecture syntax](https://dbml.dbdiagram.io/syntax/system-architecture/).
+## Compatibility and support
 
-## Limitations
+- Requires VS Code 1.85 or newer. SQLite import also requires built-in SQLite support in the extension host.
+- The extension uses the official `@dbml/core` v13 parser. It supports TablePartials, quoted identifiers, schemas, aliases, composite keys, self-references, and inline, short, and long references. [DBML syntax guide](https://dbml.dbdiagram.io/docs/)
+- Moving from dddbml? Existing DBML and layout files work as they are. Copy custom settings and keybindings from `dddbml.*` to `dbml-extension.*`.
 
-- The diagram reflects the last **saved** file; editing happens in the text editor.
-- One `.dbml` per diagram — `!include` is not followed yet.
-- Self-referencing refs render degenerately.
+[GitHub repository](https://github.com/janar153/dbml-extension) · [Build and contribute](CONTRIBUTING.md) · [Release notes](CHANGELOG.md) · [Report an issue](https://github.com/janar153/dbml-extension/issues)
 
-See `specs/08-roadmap.md` for what is planned.
+## License and credits
 
-## Development
-
-```bash
-pnpm install
-pnpm build            # extension (esbuild) + webview (vite)
-pnpm test             # vitest
-pnpm typecheck
-```
-
-Run `pnpm test:perf` on an idle machine to check the absolute drag-frame and A* routing budgets against `huge.dbml`. The regular suite runs the same cases and checks correctness and relative drag speedups.
-
-Press `F5` to launch an Extension Development Host, open a `.dbml` there (e.g. `test/fixtures/huge.dbml`, 5000 tables) and run the command. `pnpm watch:extension` / `pnpm watch:webview` rebuild on change.
-
-- `src/extension/` — VS Code host: parsing, layout file I/O, git, exporters, panel lifecycle.
-- `src/webview/` — Preact + Zustand renderer: culling, LOD, edges, drag, panels.
-- `src/shared/` — types crossing the `postMessage` boundary.
-- `specs/` — design documents (Spanish). If you change a pipeline, update its spec in the same PR.
-
-Performance budgets and how to measure them: `specs/07-performance-budgets.md`.
-
-## License
-
-MIT. See `LICENSE`.
-
-
-### DBML compatibility
-
-Parsing uses the official `@dbml/core` v12 parser and its DBML v2 grammar. Tables render the resolved columns from TablePartials, quoted identifiers and types, enum-typed columns, column constraints, notes, and defaults. Composite primary keys are marked on every member column. Records have a read-only preview.
-
-References support inline, short, and long forms; `>`, `<`, `-`, and `<>`; and `?` on either or both sides. Endpoints use standard crow’s-foot notation: double bars for exactly one, a bar plus a crow’s foot for one or many, and a circle plus a bar/crow’s foot for zero or one/many. The crow’s foot spreads toward the table. Schema-qualified names, aliases, composite column lists, multiple inline refs, and self-references are supported. DBML ref colors apply unless a saved diagram color overrides them. Hover an unselected relationship to inspect its name, columns, cardinality, and delete/update actions. SVG and raster exports use the same relationship markers and colors.
-
-Standalone enum definitions and index/check definitions remain in the DBML source. Injected partial columns and index primary keys affect the displayed tables.
-
-Syntax reference: [official DBML documentation](https://dbml.dbdiagram.io/docs/).
-
-## CI and releases
-
-Pull requests targeting `main` generate test fixtures, type-check, run the test
-suite, and build and verify the VSIX. Require the **Validate extension** check
-in the GitHub rules for `main` to block merges while validation is pending or
-failing.
-
-Updates to `main` repeat those checks and publish a GitHub release with the
-validated VSIX for a new version in `package.json`. The workflow publishes the
-same release asset to the VS Code Marketplace and skips versions already
-published there. Bump the version in `package.json` for each release.
-
-Before the first Marketplace release, sign in to
-[Manage Publishers & Extensions](https://marketplace.visualstudio.com/manage)
-and create the publisher with ID `janar153` if you don't already own it. Under
-**Trusted Publishing**, create a policy with repository owner `janar153`,
-repository `dbml-extension`, workflow `extension.yml`, and an empty environment
-field. GitHub Actions authenticates with OIDC and needs no Marketplace secret.
-See the [Trusted Publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
-
-Whenever you set or change the extension version in `package.json`, run
-`pnpm run package` and verify the resulting
-`packages/dbml-extension-<version>.vsix` with `unzip -t` before opening or
-updating the release PR.
+DBML Extension is an independently maintained fork of [dddbml by TWulfZ](https://github.com/TWulfZ/dddbml), distributed under the [MIT license](LICENSE). Editor language support adapts [vscode-dbml by Matthew Meyers](https://github.com/mattmeyers/vscode-dbml). See the [language support license](THIRD-PARTY-LICENSE-vscode-dbml.txt) and [PDF export license](THIRD-PARTY-LICENSE-pdf-export.txt).

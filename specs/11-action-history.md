@@ -9,7 +9,9 @@ Permitir `Ctrl+Z` / `Ctrl+Shift+Z` (también `Ctrl+Y`) sobre cambios de **posici
 **Incluye:**
 
 - Drag de una tabla suelta (`MoveTable`).
-- Drag batch vía marquee selection (`BatchMove`, mismo `MoveCommand` con múltiples entries).
+- El arrastre de una selección o de un grupo se deshace en un paso. Si también se desplazan
+  notas o rótulos, `ArrangeCommand` guarda sus posiciones junto con las tablas y las rutas.
+  Deshacer restaura incluso la ausencia de una posición explícita en el archivo de diseño.
 - Edición de waypoints de arista (`WaypointCommand` con ops: `move`, `add`, `remove`, `clear`).
 - Atajos teclado `Ctrl/Cmd+Z` (undo), `Ctrl+Shift+Z` y `Ctrl+Y` (redo).
 - Dos botones en `actionsPanel` con estado disabled cuando los stacks están vacíos.

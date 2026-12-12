@@ -8,6 +8,7 @@ interface Loc { offset: number; line: number; column: number }
 export interface ModelToken { start: Loc; end: Loc }
 
 export interface ModelField {
+  depEdges?: Array<{ upstreamFields: ModelField[]; downstreamFields: ModelField[] }>;
   name: string;
   token: ModelToken;
   table: ModelTable;

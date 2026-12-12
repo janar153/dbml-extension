@@ -28,15 +28,7 @@ export function generateSql(source: string, dialect: SqlDialect, project?: DbmlP
 
 function prepareDialect(model: NormalizedModel, dialect: Exclude<SqlDialect, 'sqlite'>): string[] {
   const warnings = new Set<string>();
-  const escape = (value: string) => {
-    const escaped = value.replaceAll("'", "''");
-    return dialect === 'mysql' ? escaped.replaceAll('\\', '\\\\') : escaped;
-  };
   for (const field of Object.values(model.fields)) {
-    if (field.dbdefault?.type === 'string') {
-      field.dbdefault.value = escape(String(field.dbdefault.value));
-    }
-    if (dialect === 'mysql' && field.note) field.note = field.note.replaceAll('\\', '\\\\');
     if (dialect === 'mssql' && field.increment && !field.enumId) {
       // IDENTITY belongs before column constraints.
       field.type.type_name += ' IDENTITY(1, 1)';
@@ -52,14 +44,6 @@ function prepareDialect(model: NormalizedModel, dialect: Exclude<SqlDialect, 'sq
         field.increment = false;
         field.dbdefault = undefined;
       }
-    }
-  }
-  for (const value of Object.values(model.enumValues)) {
-    value.name = escape(value.name);
-  }
-  if (dialect === 'mysql') {
-    for (const table of Object.values(model.tables)) {
-      if (table.note) table.note = table.note.replaceAll('\\', '\\\\');
     }
   }
   if (dialect === 'mssql') {
@@ -81,7 +65,7 @@ function prepareDialect(model: NormalizedModel, dialect: Exclude<SqlDialect, 'sq
     let checkId = -1;
     for (const field of Object.values(model.fields)) {
       if (!field.enumId) continue;
-      const values = model.enums[field.enumId]!.valueIds.map((id) => `'${model.enumValues[id]!.name}'`);
+      const values = model.enums[field.enumId]!.valueIds.map((id) => `'${model.enumValues[id]!.name.replaceAll("'", "''")}'`);
       field.enumId = null;
       field.type.type_name = 'NVARCHAR2(255)';
       const id = checkId--;

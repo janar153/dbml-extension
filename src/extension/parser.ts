@@ -46,6 +46,19 @@ export function parseDbml(source: string, project?: DbmlProject): ParseOutcome &
     const architecture = mapArchitecture(db);
     if (architecture) schema.architecture = architecture;
     const model = db as unknown as DatabaseAnnotations;
+    // Use the compiler binding, including imported aliases, rather than matching type strings.
+    const byName = new Map(schema.tables.map(t => [t.name, t]));
+    for (const ns of model.schemas) for (const raw of ns.tables) {
+      const table = byName.get(qualify(ns.name || 'public', unquote(raw.name)));
+      if (!table) continue;
+      if (raw.checks?.length) table.checks = raw.checks.map(checkLabel);
+      for (const field of raw.fields) {
+        if (!field._enum && !field.checks?.length) continue;
+        const column = table.columns.find(c => c.name === unquote(field.name));
+        if (column && field.checks?.length) column.checks = field.checks.map(checkLabel);
+        if (column && field._enum) column.enumValues = field._enum.values.map(v => unquote(v.name));
+      }
+    }
     if (model.name) schema.project = mapProject(source, model.name, model);
     if (model.diagramViews?.length) schema.diagramViews = model.diagramViews.map((v) => mapDiagramView(source, v));
     return { schema, error: null, ...(project && { dependencies: [...dependencies] }) };
@@ -93,7 +106,7 @@ interface ExportedTable {
   alias: string | null;
   note: string;
   headerColor: string | null;
-  indexes?: Array<{ pk?: boolean; columns: Array<{ type: string; value: string }> }>;
+  indexes?: Array<{ name?: string; unique?: boolean; type?: string; pk?: boolean; columns: Array<{ type: string; value: string }> }>;
 }
 
 interface ExportedRef {
@@ -170,7 +183,17 @@ interface CoreDiagramView {
     schemas?: ViewMember[] | null;
   };
 }
+interface CoreCheck { expression: string; name?: string }
+function checkLabel(check: CoreCheck) {
+  return check.name ? check.name + ': ' + check.expression : check.expression;
+}
+
 interface DatabaseAnnotations {
+  schemas: Array<{ name: string; tables: Array<{ name: string; checks?: CoreCheck[]; fields: Array<{
+    name: string;
+    checks?: CoreCheck[];
+    _enum?: { values: Array<{ name: string }> };
+  }> }> }>;
   token?: ModelToken;
   name?: string;
   note?: string | null;
@@ -312,6 +335,10 @@ function mapExportedToSchema(db: ExportedDatabase): Schema {
         note: t.note || null,
         groupName: tableToGroup.get(qn) ?? null,
       };
+      if (t.indexes?.length) table.indexes = t.indexes.map(index => [
+        index.name, index.pk ? 'PRIMARY KEY' : index.unique ? 'UNIQUE' : '', index.type,
+        '(' + index.columns.map(c => c.value).join(', ') + ')',
+      ].filter(Boolean).join(' '));
       if (t.headerColor) table.headerColor = t.headerColor;
       tables.push(table);
     }
@@ -490,4 +517,27 @@ export function stableRefId(
   const a = `${srcTable}(${[...srcCols].sort().join(',')})`;
   const b = `${tgtTable}(${[...tgtCols].sort().join(',')})`;
   return a < b ? `${a}->${b}` : `${b}->${a}`;
+}
+
+interface DiagnosticPoint { line: number; column: number }
+export interface DbmlIssue { message: string; start: DiagnosticPoint; end: DiagnosticPoint }
+
+/** Compiler locations are one-based. Never attribute a module's range to its importer. */
+export function dbmlIssues(source: string, project?: DbmlProject): DbmlIssue[] {
+  try {
+    if (project) projectParser(source, project, new Set()).parseDbmlProject(project.entry);
+    else Parser.parse(source, 'dbmlv2');
+    return [];
+  } catch (error) {
+    const data = error as { diags?: Array<{ filepath?: string; message: string;
+      location?: { start: DiagnosticPoint; end?: DiagnosticPoint } }> };
+    const position = (point: DiagnosticPoint) => ({
+      line: Math.max(0, point.line - 1), column: Math.max(0, point.column - 1),
+    });
+    if (data?.diags?.length) return data.diags.flatMap(({ filepath, message, location }) => {
+      if (!location || (project && filepath && filepath !== project.entry)) return [];
+      return [{ message, start: position(location.start), end: position(location.end ?? location.start) }];
+    });
+    return [{ message: toParseError(error).message, start: { line: 0, column: 0 }, end: { line: 0, column: 1 } }];
+  }
 }

@@ -6,7 +6,7 @@ vi.mock('../persistence', () => ({ schedulePersist: vi.fn() }));
 import { store } from '../state/store';
 import { startWaypointOnPath } from '../render/waypointHandles';
 import { zoomAt } from '../render/viewport';
-import { commitEdgeStyle, deleteWaypoint, flipLoopSide, forgetIgnoredShape, resetEdgeWaypoints, startWaypointInsert, startWaypointMove, startDrag, startEndpointDrag, startSegmentSlide } from './dragController';
+import { commitEdgeStyle, deleteWaypoint, flipLoopSide, forgetIgnoredShape, resetEdgeWaypoints, startWaypointInsert, startWaypointMove, startDrag, startGroupDrag, startEndpointDrag, startSegmentSlide } from './dragController';
 import { routeRefs, type EdgeRoute } from '../render/edgeRouter';
 import type { EdgeLayout, Ref } from '../../shared/types';
 import { depKey, edgeKey } from '../render/edgeKey';
@@ -68,6 +68,7 @@ beforeEach(() => {
   store.setState({
     positions: new Map([['a', { x: 0, y: 0 }], ['b', { x: 500, y: 0 }]]),
     selection: new Set(),
+    labelLayouts: {},
     viewport: { x: 0, y: 0, zoom: 1 },
     edgeLayouts: new Map(),
     gitView: null,
@@ -328,7 +329,7 @@ describe('table drag over A* auto edges (F20)', () => {
     expect(store.getState().edgeLayouts.get(ac)).toEqual({ waypoints: [{ x: 310, y: 320 }] });
   });
 
-  it('with snap on, an A* shape inside the selection survives a drag that snaps one end back in place', () => {
+  it('with snap on, a shared grid offset preserves spacing and moves the internal route', () => {
     const settings = store.getState().settings;
     store.setState({
       selection: new Set(['a', 'b']),
@@ -336,11 +337,11 @@ describe('table drag over A* auto edges (F20)', () => {
       settings: { ...settings, ui: { ...settings.ui, snapToGrid: true, gridSize: 20 } },
     });
     startDrag(ptr(100, 100), 'a', fakeNode());
-    move(108, 100);
-    up(108, 100);
-    expect(store.getState().positions.get('a')).toEqual({ x: 0, y: 0 });
-    expect(store.getState().positions.get('b')).toEqual({ x: 520, y: 0 });
-    expect(store.getState().edgeLayouts.get(ab)).toEqual({ ...autoShape, color: '#ff0000' });
+    move(118, 100);
+    up(118, 100);
+    expect(store.getState().positions.get('a')).toEqual({ x: 20, y: 0 });
+    expect(store.getState().positions.get('b')).toEqual({ x: 535, y: 0 });
+    expect(store.getState().edgeLayouts.get(ab)).toEqual({ ...autoShape, waypoints: [{ x: 270, y: 40 }], color: '#ff0000' });
     expect(store.getState().edgeLayouts.has(bc)).toBe(false);
   });
 
@@ -563,4 +564,62 @@ it('reroutes an existing bent edge for the moved endpoint and restores the bends
   expect(store.getState().edgeLayouts.get('r')).toEqual(before);
   store.getState().redo();
   expect(store.getState().edgeLayouts.get('r')?.sourceSide).toBe('top');
+});
+
+describe('diagram selection and movement', () => {
+  it('adds once with Shift and toggles with Ctrl or Cmd', () => {
+    const click = (name: string, modifiers: Partial<PointerEvent>) => {
+      startDrag(Object.assign(ptr(10, 10), modifiers), name, fakeNode());
+      up(10, 10);
+    };
+    click('a', {});
+    click('b', { shiftKey: true });
+    click('b', { shiftKey: true });
+    expect([...store.getState().selection]).toEqual(['a', 'b']);
+    click('a', { ctrlKey: true });
+    expect([...store.getState().selection]).toEqual(['b']);
+    click('b', { metaKey: true });
+    expect(store.getState().selection.size).toBe(0);
+    expect(store.getState().past).toHaveLength(0);
+  });
+
+  it.each([false, true])('moves only group members, collapsed=%s', (collapsed) => {
+    const schema = store.getState().schema;
+    const origin = { x: 5, y: 9 };
+    store.setState({
+      schema: { ...schema, groups: [{ name: 'team', tables: ['a', 'b'] }] },
+      groups: { team: { collapsed } },
+      positions: new Map([['a', origin], ['b', { x: 312, y: 34 }], ['outside', origin]]),
+      selection: new Set(['outside']),
+    });
+    startGroupDrag(ptr(20, 20), 'team', fakeNode());
+    move(60, 40);
+    up(60, 40);
+    expect(store.getState().positions.get('outside')).toEqual(origin);
+    expect(store.getState().positions.get('a')).toEqual({ x: 45, y: 29 });
+    expect(store.getState().positions.get('b')).toEqual({ x: 352, y: 54 });
+    store.getState().undo();
+    expect(store.getState().positions.get('b')).toEqual({ x: 312, y: 34 });
+    store.setState({ schema, groups: {} });
+  });
+
+  it('replays a diagram drag including implicit note positions in one undo and redo', () => {
+    const before = store.getState().positions;
+    startDrag(ptr(10, 10), null, fakeNode(), {
+      tables: ['a', 'b', 'a'],
+      labels: [{ layoutKey: 'note:memo', x: 7, y: -50 }],
+    });
+    move(30, 30);
+    runFrame();
+    move(50, 40);
+    up(50, 40);
+    expect(store.getState().positions.get('a')).toEqual({ x: 40, y: 30 });
+    expect(store.getState().labelLayouts['note:memo']).toEqual({ x: 47, y: -20 });
+    expect(store.getState().past).toHaveLength(1);
+    store.getState().undo();
+    expect(store.getState().positions).toEqual(before);
+    expect(store.getState().labelLayouts).toEqual({});
+    store.getState().redo();
+    expect(store.getState().labelLayouts['note:memo']).toEqual({ x: 47, y: -20 });
+  });
 });

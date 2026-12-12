@@ -2,11 +2,11 @@
   "version": 1,
   "edgeRouting": 2,
   "tables": {
-    "catalog.books": { "x": 832, "y": 608 },
-    "catalog.copies": { "x": 544, "y": 768 },
-    "catalog.subjects": { "x": 1168, "y": 608 },
-    "circulation.loans": { "x": -464, "y": 464 },
-    "circulation.reservations": { "x": -111, "y": 568 },
+    "catalog.books": { "x": 659, "y": 855 },
+    "catalog.copies": { "x": 371, "y": 1015 },
+    "catalog.subjects": { "x": 995, "y": 855 },
+    "circulation.loans": { "x": -432, "y": 428 },
+    "circulation.reservations": { "x": -79, "y": 532 },
     "public.member_profiles": { "x": 453, "y": 343 },
     "public.members": { "x": 152, "y": 143 },
     "reporting.loan_totals": { "x": -428, "y": 858 }

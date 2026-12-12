@@ -1,4 +1,5 @@
 import { useEffect } from 'preact/hooks';
+import { startGroupDrag, type DragBatch } from '../drag/dragController';
 import { store } from '../state/store';
 import { memo } from 'preact/compat';
 import { schedulePersist } from '../persistence';
@@ -6,6 +7,7 @@ import { lodForZoom } from './lod';
 import type { TableDiffStatus } from '../../shared/types';
 
 interface CollapsedGroupNodeProps {
+  batch?: DragBatch;
   name: string;
   tableCount: number;
   x: number;
@@ -17,13 +19,13 @@ interface CollapsedGroupNodeProps {
   diffStatus?: TableDiffStatus;
 }
 
-/** Drop this group's hover label. Unmounting under the cursor (double-click toggle, culling,
+/** Drop this group's hover label. Unmounting under the cursor (drag to move, double-click toggle, culling,
  *  hiding from the panel) fires no mouseleave, so the label would otherwise stay on screen. */
 export function clearGroupLabel(name: string): void {
   if (store.getState().tooltip?.title === name) store.getState().setTooltip(null);
 }
 
-function CollapsedGroupNodeImpl({ name, tableCount, x, y, w, h, color, diffStatus, note }: CollapsedGroupNodeProps) {
+function CollapsedGroupNodeImpl({ batch, name, tableCount, x, y, w, h, color, diffStatus, note }: CollapsedGroupNodeProps) {
   useEffect(() => () => clearGroupLabel(name), [name]);
   const onDblClick = () => {
     store.getState().setGroup(name, { collapsed: false });
@@ -44,6 +46,7 @@ function CollapsedGroupNodeImpl({ name, tableCount, x, y, w, h, color, diffStatu
     <div
       class={`ddd-group-node${diffStatus ? ` is-diff-${diffStatus}` : ''}`}
       data-group-id={name}
+      onPointerDown={(e) => startGroupDrag(e, name, e.currentTarget, batch)}
       onDblClick={onDblClick}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}

@@ -348,3 +348,8 @@ cálculo que se confirmó si el documento no cambió mientras el modal estaba ab
 - [`03-layout-file-schema.md`](03-layout-file-schema.md) — huérfanos y `Prune orphans`.
 - [`11-action-history.md`](11-action-history.md) — historial del diagrama.
 - [`16-git-integration.md`](16-git-integration.md) — gate de solo lectura.
+
+### Cambiar nombre (F2)
+El editor usa referencias del compilador, conserva los calificadores y valida los módulos editados antes de aplicar un único cambio de espacio de trabajo. Rechaza identificadores inválidos y conflictos.
+
+Al arrastrar entre columnas se puede elegir Create dependency. El origen es la columna inicial. Se agrega una declaración Dep independiente, se validan sus extremos y se permite deshacer sin alterar las FK.

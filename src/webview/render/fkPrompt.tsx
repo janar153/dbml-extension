@@ -21,8 +21,10 @@ function FkPromptImpl() {
     { label: `${columnLabel(draft.from)} → ${columnLabel(draft.to)}`, disabled: true, onClick: () => {} },
     { label: '', separator: true, onClick: () => {} },
     ...CARDINALITIES.map(([op, label]): ContextMenuItem => ({ label, onClick: () => commitRefDraft(op) })),
+    { label: '', separator: true, onClick: () => {} },
+    { label: 'Create dependency (→)', onClick: () => commitRefDraft('dependency') },
   ];
-  const { x, y } = clampMenuAnchor(draft.x, draft.y, 220, 170);
+  const { x, y } = clampMenuAnchor(draft.x, draft.y, 240, 216);
   return <ContextMenu x={x} y={y} items={items} onClose={() => store.getState().setRefDraft(null)} />;
 }
 

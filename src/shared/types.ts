@@ -11,6 +11,8 @@ import type { ExportCommandPayload, ExporterMeta } from './exporters/types';
 export type QualifiedName = string; // e.g., "public.users"
 
 export interface Column {
+  checks?: string[];
+  enumValues?: string[];
   name: string;
   type: string;
   pk?: boolean;
@@ -26,6 +28,8 @@ export interface Column {
 export type ColumnDefaultKind = 'string' | 'number' | 'boolean' | 'expression' | 'null';
 
 export interface Table {
+  checks?: string[];
+  indexes?: string[];
   name: QualifiedName;
   schemaName: string;
   tableName: string;
@@ -528,6 +532,7 @@ export type WebviewToHost =
   | { type: 'schema:editLabel'; payload: LabelEdit }
   | { type: 'schema:addTable'; payload: { x: number; y: number; group?: string } }
   | { type: 'schema:addField'; payload: { table: QualifiedName } }
+  | { type: 'schema:addDep'; payload: { from: ColumnRef; to: ColumnRef } }
   | { type: 'schema:addRef'; payload: { from: ColumnRef; to: ColumnRef; op: RefOp } }
   | { type: 'schema:delete'; payload: SchemaDeleteTarget }
   | { type: 'schema:undo'; payload: { id: string } }

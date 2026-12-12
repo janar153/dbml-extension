@@ -47,9 +47,9 @@ describe('createParseClient', () => {
     const p2 = client.parse('v2');
     const p3 = client.parse('v3');
     const w = workers[0]!;
-    expect(w.jobs.map((j) => j.source)).toEqual(['v1']);
+    expect(w.jobs.map((j) => j.op === 'parse' && j.source)).toEqual(['v1']);
     w.reply();
-    expect(w.jobs.map((j) => j.source)).toEqual(['v3']);
+    expect(w.jobs.map((j) => j.op === 'parse' && j.source)).toEqual(['v3']);
     w.reply();
     expect(await p1).toBeNull();
     expect(await p2).toBeNull();

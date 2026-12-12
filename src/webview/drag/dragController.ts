@@ -1,5 +1,5 @@
 import { store, isCanvasReadOnly } from '../state/store';
-import { buildArrangeCommand, buildEdgeStyleCommand, buildEdgesResetCommand, buildMoveCommand, buildWaypointCommand, type EdgeStyle, type MoveCommand } from '../state/history';
+import { buildArrangeCommand, buildEdgeStyleCommand, buildEdgesResetCommand, buildMoveCommand, buildWaypointCommand, type EdgeStyle, type MoveCommand, type ArrangeCommand } from '../state/history';
 import { schedulePersist } from '../persistence';
 import { slideSegment, notchAtQuarter, deleteNotch, loopSide, type EdgeRoute } from '../render/edgeRouter';
 import { screenToWorld, type Point } from '../render/viewport';
@@ -49,37 +49,39 @@ function clientToWorld(clientX: number, clientY: number, origin: ClientOrigin): 
   return screenToWorld({ x: clientX - origin.left, y: clientY - origin.top });
 }
 
-export function startDrag(e: PointerEvent, tableName: string, node: HTMLElement): void {
-  if (active || e.button !== 0) return;
-  const state = store.getState();
-  if (isCanvasReadOnly(state)) return; // read-only during merge / git overlay (spec 14/16); belt to the CSS lock
-  // Pan tool active (toggle or spacebar held): let the event bubble to the viewport so it pans.
-  // Returning BEFORE stopPropagation is what lets the viewport handler take over (spec 04).
-  if (state.panMode || state.spacePan) return;
-  const pos = state.positions.get(tableName);
-  if (!pos) return;
+export interface DragBatch {
+  tables: Iterable<string>;
+  labels?: readonly (Point & { layoutKey: string })[];
+}
 
-  // Click vs drag is decided on pointerup by distance travelled; selection is applied there.
-  // Shift = additive/toggle (matches the marquee). A plain press on an unselected table selects
-  // it now (select-on-press) so a drag moves just it; additive presses defer to the click handler.
-  const additive = e.shiftKey;
-  const wasSelected = state.selection.has(tableName);
-  if (!additive && !wasSelected) {
-    state.setSelection([tableName]);
+export function startGroupDrag(e: PointerEvent, name: string, node: HTMLElement, batch?: DragBatch): void {
+  const members = store.getState().schema.groups.find((group) => group.name === name)?.tables;
+  if (members) startDrag(e, null, node, batch ?? { tables: members });
+}
+
+/** A group or a label is a handle for a batch, never a synthetic table in the layout. */
+export function startDrag(e: PointerEvent, tableName: string | null, node: HTMLElement, batch?: DragBatch): void {
+  if (isGestureActive() || e.button !== 0) return;
+  const state = store.getState();
+  if (isCanvasReadOnly(state) || state.panMode || state.spacePan) return;
+  const toggle = e.ctrlKey || e.metaKey;
+  const additive = e.shiftKey || toggle;
+  if (tableName !== null) {
+    if (!state.positions.has(tableName)) return;
+    if (!additive && !state.selection.has(tableName)) state.setSelection([tableName]);
   }
 
-  // Multi-drag: if this table is in the current selection (size >= 2), drag all selected.
-  const liveSelection = store.getState().selection;
-  const selectionNames: string[] = liveSelection.has(tableName) && liveSelection.size > 1
-    ? Array.from(liveSelection)
-    : [tableName];
-
+  const selectionNames = batch?.tables ?? (tableName === null ? []
+    : state.selection.has(tableName) ? state.selection : [tableName]);
+  const labels = batch?.labels ?? [];
   const origins = new Map<string, { x: number; y: number }>();
   for (const n of selectionNames) {
     const p = state.positions.get(n);
     if (p) origins.set(n, { x: p.x, y: p.y });
   }
 
+  if (!origins.size && !labels.length) return;
+  node.closest<HTMLElement>('.ddd-viewport')?.focus?.({ preventScroll: true });
   active = true;
   e.stopPropagation();
   e.preventDefault();
@@ -103,24 +105,42 @@ export function startDrag(e: PointerEvent, tableName: string, node: HTMLElement)
   let frame: number | null = null;
   /** The positions map this drag last wrote; identity per entry tells a drag frame from an overlay reload. */
   let committed: Map<string, { x: number; y: number }> | null = null;
+  let movedLabels: ArrangeCommand['labels'];
+  let committedLabels: typeof state.labelLayouts | undefined;
   const apply = () => {
     frame = null;
     // A merge / git overlay can lock the canvas while a deferred frame is still pending.
     if (!dragging || isCanvasReadOnly(store.getState())) return;
     const snap = gridSnapper();
     const cur = clientToWorld(lastX, lastY, origin);
-    const dx = cur.x - grab.x;
-    const dy = cur.y - grab.y;
+    // Snap one translation so an off-grid member never shifts within a batch.
+    const single = !batch && origins.size === 1;
+    const dx = single ? cur.x - grab.x : snap(cur.x - grab.x);
+    const dy = single ? cur.y - grab.y : snap(cur.y - grab.y);
     const entries: Array<[string, { x: number; y: number }]> = [];
     for (const [n, o] of origins) {
-      const nx = snap(o.x + dx);
-      const ny = snap(o.y + dy);
+      const nx = single ? snap(o.x + dx) : o.x + dx;
+      const ny = single ? snap(o.y + dy) : o.y + dy;
       entries.push([n, { x: nx, y: ny }]);
       if (n === tableName) {
         node.style.transform = `translate(${nx}px, ${ny}px)`;
       }
     }
-    store.getState().setPositionsBatch(entries);
+    if (labels.length) {
+      const layouts = { ...store.getState().labelLayouts };
+      movedLabels = [];
+      for (const { layoutKey: key, x, y } of labels) {
+        const from = state.labelLayouts[key];
+        if (dx || dy) {
+          const to = { ...from, x: x + dx, y: y + dy };
+          layouts[key] = to;
+          movedLabels.push({ key, from, to });
+        } else if (from) layouts[key] = from;
+        else delete layouts[key];
+      }
+      committedLabels = layouts;
+    }
+    store.getState().setPositionsBatch(entries, committedLabels);
     committed = store.getState().positions;
   };
 
@@ -156,11 +176,12 @@ export function startDrag(e: PointerEvent, tableName: string, node: HTMLElement)
     document.body.classList.remove('ddd-is-dragging');
 
     if (!dragging) {
+      if (tableName === null) return;
       // A click, not a drag: resolve selection (no move command — zero displacement).
       const sel = store.getState().selection;
       if (additive) {
         const next = new Set(sel);
-        if (next.has(tableName)) next.delete(tableName);
+        if (toggle && next.has(tableName)) next.delete(tableName);
         else next.add(tableName);
         store.getState().setSelection(next);
       } else {
@@ -177,13 +198,15 @@ export function startDrag(e: PointerEvent, tableName: string, node: HTMLElement)
       const owned = committed;
       if (owned === null) return;
       const back = [...origins].filter(([n]) => s.positions.get(n) === owned.get(n));
-      if (back.length > 0) s.setPositionsBatch(back);
+      const restoreLabels = committedLabels === s.labelLayouts ? state.labelLayouts : undefined;
+      if (back.length || restoreLabels) s.setPositionsBatch(back, restoreLabels);
+      if (tableName === null) return;
       const home = origins.get(tableName);
       if (home && back.some(([n]) => n === tableName)) node.style.transform = `translate(${home.x}px, ${home.y}px)`;
       return;
     }
     const cmd = buildMoveCommand(origins, s.positions);
-    if (cmd) commitMove(cmd);
+    if (cmd || movedLabels?.length) commitMove(cmd, movedLabels);
     schedulePersist();
   };
 
@@ -197,20 +220,20 @@ export function startDrag(e: PointerEvent, tableName: string, node: HTMLElement)
  * along (waypoints of edges with both ends dragged) change in the same undo step, as an
  * arrange-kind command, which snapshots edge layouts (F20, spec 05 "Arrastre de tablas").
  */
-function commitMove(cmd: MoveCommand): void {
+function commitMove(cmd: MoveCommand | null, labels?: ArrangeCommand['labels']): void {
   const s = store.getState();
-  const before = new Map(cmd.from);
-  const after = new Map(cmd.to);
+  const before = new Map(cmd?.from);
+  const after = new Map(cmd?.to);
   const changes = isCanvasReadOnly(s)
     ? []
     : computeDragEdgeChanges(rawLayoutRefs(s.schema.refs), rawLayoutDeps(s.schema.deps), before, after, s.edgeLayouts);
-  if (changes.length === 0) {
+  if (cmd && !labels?.length && changes.length === 0) {
     s.pushMoveCommand(cmd);
     return;
   }
   const edgesBefore = new Map(s.edgeLayouts);
-  s.applyEdgeLayouts(changes);
-  const arrange = buildArrangeCommand(before, after, edgesBefore, changes, cmd.label);
+  if (changes.length) s.applyEdgeLayouts(changes);
+  const arrange = buildArrangeCommand(before, after, edgesBefore, changes, labels?.length ? 'Move diagram' : cmd?.label, labels);
   if (arrange) s.pushArrangeCommand(arrange);
 }
 

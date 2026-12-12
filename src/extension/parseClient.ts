@@ -1,8 +1,9 @@
 import type { QualifiedName } from '../shared/types';
-import type { parseDbml } from './parser';
+import type { DbmlIssue, parseDbml } from './parser';
 import type { DbmlProject } from './dbmlProject';
 import type { SchemaEditIntent, SchemaEditResult } from './schemaEdits';
 import type { TableDeclarationRange } from './tableLocation';
+import type { ImportDialect, ImportResult } from './sqlImport';
 import type { SqlDialect } from './exporters/sqlDialects';
 
 export type ParseResult = ReturnType<typeof parseDbml>;
@@ -12,6 +13,14 @@ export type ParseResult = ReturnType<typeof parseDbml>;
  * lookup or edit computed from it (go-to-source, document links, spec 19 schema edits).
  */
 export interface ParseOps {
+  definitions: { request: { source: string; cursor: import('./languageTools').Cursor; project?: DbmlProject }; result: import('./languageTools').SymbolLocation[] };
+  references: { request: { source: string; cursor: import('./languageTools').Cursor; project?: DbmlProject;
+    files: string[]; includeDeclaration: boolean }; result: import('./languageTools').SymbolLocation[] };
+  completions: { request: { source: string; cursor: import('./languageTools').Cursor; project?: DbmlProject }; result: import('./languageTools').Suggestion[] };
+  outline: { request: { source: string }; result: import('./outline').OutlineEntry[] };
+  diagnostics: { request: { source: string; project?: DbmlProject }; result: DbmlIssue[] };
+  importSqlite: { request: { path: string }; result: ImportResult };
+  importSql: { request: { source: string; dialect: ImportDialect }; result: ImportResult };
   parse: { request: { source: string; project?: DbmlProject }; result: ParseResult };
   sql: { request: { source: string; dialect: SqlDialect; project?: DbmlProject }; result: { ok: true; sql: string; warnings: string[] } | { ok: false; message: string } };
   /** 0-based `Table` declaration line. */
@@ -55,7 +64,14 @@ export interface ParseClient {
 function crashReply(job: Job, message: string): ParseReply {
   const id = job.id;
   switch (job.request.op) {
+    case 'diagnostics': return { id, op: 'diagnostics', value: [] };
+    case 'outline': return { id, op: 'outline', value: [] };
+    case 'completions': return { id, op: 'completions', value: [] };
+    case 'references': return { id, op: 'references', value: [] };
+    case 'definitions': return { id, op: 'definitions', value: [] };
     case 'parse': return { id, op: 'parse', value: { schema: null, error: { message } } };
+    case 'importSqlite': return { id, op: 'importSqlite', value: { ok: false, message } };
+    case 'importSql': return { id, op: 'importSql', value: { ok: false, message } };
     case 'sql': return { id, op: 'sql', value: { ok: false, message } };
     case 'locate': return { id, op: 'locate', value: null };
     case 'locateColumn': return { id, op: 'locateColumn', value: null };

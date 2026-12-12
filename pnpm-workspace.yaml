@@ -6,3 +6,7 @@ allowBuilds:
   '@vscode/vsce-sign': false
   esbuild: false
   keytar: false
+
+# Remove once vsce depends on a patched minimatch.
+overrides:
+  '@vscode/vsce>minimatch': '^11.0.12'

@@ -375,3 +375,21 @@ it('reads ordered title-block fields, title font size, and image filenames from 
     images: [{ key: 'logo', filename: 'company logo.svg' }, { key: 'image', filename: 'mark.png' }],
   });
 });
+
+it('resolves allowed values for local and imported column types', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dbml-enums-'));
+  try {
+    writeFileSync(join(root, 'shared.dbml'), 'Enum status {\n paid\n "in transit"\n}');
+    const result = parseDbml("use * from './shared'\nEnum kind { local }\nTable orders {\n state status\n k kind\n id int\n}", {
+      root, entry: join(root, 'orders.dbml'),
+    });
+    expect(result.schema?.tables[0]?.columns.map(c => c.enumValues)).toEqual([['paid', 'in transit'], ['local'], undefined]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+it('retains table and column checks and composite indexes for inspection', () => {
+  const t = parse('Table t {\n a int [check: `a > 0`]\n b int\n indexes { (a,b) [unique] }\n checks { `a < b` }\n}').tables[0]!;
+  expect(t.checks).toEqual(['a < b']);
+  expect(t.columns[0]?.checks).toEqual(['a > 0']);
+  expect(t.indexes).toEqual(['UNIQUE (a, b)']);
+});

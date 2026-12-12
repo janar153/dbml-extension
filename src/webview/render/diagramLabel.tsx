@@ -3,6 +3,7 @@ import type { LabelFields, LabelLayout } from '../../shared/diagramLabels';
 import {
   DEFAULT_LABEL_FONT, DEFAULT_LABEL_SIZE, MAX_LABEL_SIZE, MIN_LABEL_SIZE, isLabelFont,
 } from '../../shared/diagramLabels';
+import { startDrag, type DragBatch } from '../drag/dragController';
 import { gridSnapper } from '../layout/grid';
 import type { PlacedLabel } from '../layout/diagramLabels';
 import { CANVAS_TITLE_PALETTE, renderProjectTitleBlock } from '../layout/projectTitleBlock';
@@ -15,7 +16,7 @@ import { postToHost } from '../vscode';
 
 type Point = { x: number; y: number };
 
-export function LabelNode({ label, onEdit }: { label: PlacedLabel; onEdit: () => void }) {
+export function LabelNode({ label, onEdit, batch }: { batch?: DragBatch; label: PlacedLabel; onEdit: () => void }) {
   const [offset, setOffset] = useState<Point | null>(null);
   const drag = useRef<{ id: number; start: Point; zoom: number } | null>(null);
   const canEdit = () => !isCanvasReadOnly(store.getState());
@@ -44,6 +45,7 @@ export function LabelNode({ label, onEdit }: { label: PlacedLabel; onEdit: () =>
       onPointerDown={(e) => {
         const state = store.getState();
         if (e.button !== 0 || state.panMode || state.spacePan || !canEdit()) return;
+        if (batch) return startDrag(e, null, e.currentTarget, batch);
         e.stopPropagation();
         drag.current = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, zoom: state.viewport.zoom };
         e.currentTarget.setPointerCapture(e.pointerId);

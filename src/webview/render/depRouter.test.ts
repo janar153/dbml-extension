@@ -122,3 +122,11 @@ describe('DepRouteCache', () => {
     expect(cache.routeMoved(['unrelated'], bboxOf, portY, layoutOf)).toBe(next);
   });
 });
+
+it('loops same-table dependencies outside the rows, including copied export boxes', () => {
+  const edge = { id: 'loop', name: null, upstream: { table: 't', columns: ['a'] }, downstream: { table: 't', columns: ['b'] } };
+  const [loop] = routeDeps([edge], () => bbox(10, 0), (_, cols) => cols[0] === 'a' ? 30 : 60, () => undefined);
+  expect(loop!.source).toEqual({ x: 210, y: 30 });
+  expect(loop!.target).toEqual({ x: 210, y: 60 });
+  expect(loop!.spans.flat().every(p => p.x > 210)).toBe(true);
+});

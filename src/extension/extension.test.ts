@@ -104,3 +104,50 @@ describe('code → diagram links (spec 19)', () => {
     expect(web.posted.findIndex((m) => m.type === 'schema:update')).toBeLessThan(web.posted.findIndex((m) => m.type === 'diagram:focusTable'));
   });
 });
+
+describe('dbml-extension.importSql', () => {
+  it('offers only the supported dialects and respects cancellation', async () => {
+    writeFileSync(join(dir, 'input.sql'), "-- AUTO_INCREMENT\nCREATE TABLE t (note text DEFAULT 'AUTO_INCREMENT');");
+    await commands.executeCommand('dbml-extension.importSql', Uri.file(join(dir, 'input.sql')));
+    expect(fake.quickPicks[0]?.map((i) => i.label)).toEqual(['PostgreSQL', 'MySQL / MariaDB', 'SQL Server']);
+    expect(fake.shownDocuments).toHaveLength(0);
+    expect(fake.panels).toHaveLength(0);
+  });
+
+  it.each(['postgres', 'mssql'])('recovers when %s rejects MySQL AUTO_INCREMENT', async (dialect) => {
+    const uri = Uri.file(join(dir, 'input.sql'));
+    writeFileSync(uri.fsPath, 'CREATE TABLE users (user_id INT PRIMARY KEY AUTO_INCREMENT); -- SERIAL or IDENTITY(1,1)');
+    await commands.executeCommand('dbml-extension.importSql', uri);
+    expect(fake.quickPicks[0]?.[0]).toMatchObject({ label: 'MySQL / MariaDB', description: 'Recommended for AUTO_INCREMENT' });
+    await commands.executeCommand('dbml-extension.importSql', uri, dialect);
+    expect(fake.messages.some((m) => m.level === 'error')).toBe(false);
+    expect(fake.messages.at(-1)?.text).toContain('Imported as MySQL / MariaDB');
+    expect(fake.shownDocuments).toHaveLength(1);
+    expect(fake.panels).toHaveLength(1);
+    fake.panels[0]!.dispose();
+  });
+
+  it('reports invalid SQL when neither parser can import it', async () => {
+    const uri = Uri.file(join(dir, 'broken.sql'));
+    writeFileSync(uri.fsPath, 'CREATE TABLE users (id INT PRIMARY KEY AUTO_INCREMENT,');
+    await commands.executeCommand('dbml-extension.importSql', uri, 'postgres');
+    expect(fake.messages.at(-1)).toMatchObject({ level: 'error', text: expect.stringContaining('MySQL / MariaDB also failed') });
+    expect(fake.shownDocuments).toHaveLength(0);
+    expect(fake.panels).toHaveLength(0);
+  });
+
+  it('opens an unsaved draft and hydrates a snapshot without attaching a file panel', async () => {
+    const input = join(dir, 'input.sql');
+    writeFileSync(input, 'CREATE TABLE draft (id int PRIMARY KEY);');
+    await commands.executeCommand('dbml-extension.importSql', Uri.file(input), 'postgres');
+    expect(fake.shownDocuments[0]?.doc).toMatchObject({ uri: { scheme: 'untitled' } });
+    const panel = fake.panels[0]!;
+    expect(panel.webview.html).toContain('data-import-preview');
+    await panel.receive({ type: 'ready' });
+    expect(panel.posted.find((m) => m.type === 'schema:update')?.payload).toMatchObject({
+      schema: { tables: [{ tableName: 'draft' }] }, parseError: null,
+    });
+    expect(DiagramPanel.get(Uri.file(input) as never)).toBeUndefined();
+    panel.dispose();
+  });
+});

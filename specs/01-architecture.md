@@ -31,6 +31,24 @@
 | `watcher.ts` | `vscode.workspace.createFileSystemWatcher` para `.dbml` y `.dbml.layout.json`. |
 | `protocol.ts` | Tipos TypeScript de mensajes host↔webview. Compartido vía `src/shared/types.ts`. |
 
+### Importación de SQL
+
+El comando `dbml-extension.importSql` usa el archivo SQL activo, el seleccionado en el
+explorador o el indicado en el diálogo. El usuario elige PostgreSQL, MySQL/MariaDB o SQL Server.
+Si el script contiene `AUTO_INCREMENT` fuera de comentarios y literales, el selector recomienda
+MySQL/MariaDB. Si otro dialecto rechaza esa palabra clave, se reintenta automáticamente con MySQL/MariaDB y se informa al usuario del dialecto utilizado.
+El worker convierte el texto con `includeRecords: false`, valida el DBML y devuelve el modelo.
+No se ejecuta SQL. Si faltan tablas o falla el análisis, se informa del problema sin abrir un borrador.
+Las advertencias por sentencias que pueden omitirse son orientativas.
+
+El host abre un documento DBML sin guardar junto a una instantánea del diagrama.
+El panel de importación solo responde a `ready`. No registra observadores ni escribe un
+archivo de diseño. Para ver cambios posteriores, se guarda el borrador y se abre su diagrama.
+
+## Diagnósticos
+
+El worker valida cada editor DBML al abrirlo y tras 250 ms sin cambios. Problems muestra los errores con sus rangos. Se descartan respuestas obsoletas y se limpian los errores al corregir o cerrar el documento.
+
 ## Módulos del webview (`src/webview/`)
 
 | Módulo | Responsabilidad |
@@ -84,7 +102,7 @@ type WebviewToHost =
 3. `extension.ts` instancia `DiagramPanel` (reutiliza si ya existe para ese archivo).
 4. `DiagramPanel` crea webview en `ViewColumn.Beside`, carga `media/webview.js`.
 5. Webview envía `ready`.
-6. Host parsea `.dbml` → envía `schema:update`.
+6. El host usa el texto sin guardar del editor y de los módulos abiertos. Los cambios se agrupan durante 150 ms y los errores conservan el último diagrama válido. Al descartar cambios se vuelve a leer el archivo. El host parsea `.dbml` → envía `schema:update`.
 7. Host lee `.dbml.layout.json` (crea vacío si no existe) → envía `layout:loaded`.
 8. Webview hace auto-layout dagre para tablas sin posición conocida, renderiza.
 9. Watchers escuchan cambios en ambos archivos (change + create; el sidecar también delete) →
@@ -133,3 +151,14 @@ Package manager: **pnpm** (no npm, no yarn). Lockfile: `pnpm-lock.yaml`. Campo `
 - **No React, Preact**: webview arranca más rápido, menos memoria. API idéntica.
 - **Zustand en vez de Context**: selectores evitan re-renders innecesarios; crítico cuando hay 5000 nodos potenciales.
 - **Webview no persistente** (`retainContextWhenHidden: false`): ahorra memoria cuando usuario cambia de tab; re-hidrata desde host al volver.
+
+## Navegación en el editor
+
+El worker obtiene las declaraciones del árbol sintáctico incluso durante ediciones incompletas.
+Outline y las migas de pan usan el rango del bloque y el del nombre de cada tabla, columna, enumeración, valor y grupo.
+
+El autocompletado usa el contexto del compilador para sugerir tablas, columnas y tipos enumerados. Después de `esquema.tabla.` también consulta las columnas del árbol sintáctico.
+
+Buscar todas las referencias consulta los símbolos resueltos por el compilador. En áreas de trabajo de confianza se incluyen los archivos DBML de la carpeta para localizar también usos desde otros módulos. Los nombres de esquemas distintos se resuelven por separado.
+
+F12 navega desde una referencia de tabla, columna o tipo enumerado hasta el rango del nombre declarado. El worker sigue los módulos importados dentro del área de trabajo de confianza.

@@ -3,6 +3,9 @@ import { store, useAppStore, isCanvasReadOnly } from './state/store';
 import { estimateSize } from './layout/autoLayout';
 import { placeMissingTables } from './layout/placeMissing';
 import { buildRowGeometry, foreignKeyColumnsByTable, fkColumnsByTable as fkColumnsOf } from './layout/tableRows';
+import { RelationshipBar } from './render/relationshipBar';
+import { neighborhood } from './layout/relationshipFocus';
+import { fitToContent } from './render/viewport';
 import { schemaForView, activeDiagramView } from './layout/diagramView';
 import { architectureBounds, buildArchitectureScene, positionArchitectureCaptions } from './layout/architectureLayout';
 import { ArchitectureLayer } from './render/architectureLayer';
@@ -19,7 +22,7 @@ import { ZoomButtons } from './render/zoomButtons';
 import { ActionsPanel } from './render/actionsPanel';
 import { AppMenu } from './render/appMenu';
 import { undoLatest, redoLatest } from './state/historyActions';
-import { isGestureActive } from './drag/dragController';
+import { isGestureActive, type DragBatch } from './drag/dragController';
 import { panBy, screenToWorld, zoomAt } from './render/viewport';
 import { shouldPanCanvas } from './render/canvasGestures';
 import { newTableRequest } from './render/canvasMenu';
@@ -74,7 +77,9 @@ export function App(_props: AppProps) {
   const showProjectNote = useAppStore((s) => s.showProjectNote);
   const labelLayouts = useAppStore((s) => s.labelLayouts);
   const activeView = activeDiagramView(fullSchema, viewName);
-  const schema = useMemo(() => schemaForView(fullSchema, activeView), [fullSchema, activeView]);
+  const focus = useAppStore((s) => s.relationshipFocus);
+  const model = useMemo(() => schemaForView(fullSchema, activeView), [fullSchema, activeView]);
+  const schema = useMemo(() => focus ? neighborhood(model, focus) : model, [model, focus]);
   const groupsByName = useMemo(() => new Map(schema.groups.map((group) => [group.name, group])), [schema.groups]);
   const annotations = useMemo(() => diagramAnnotations(schema, labelLayouts, showProjectTitle, showProjectNote),
     [schema, labelLayouts, showProjectTitle, showProjectNote]);
@@ -100,12 +105,17 @@ export function App(_props: AppProps) {
   const individuallyHidden = useAppStore((s) => s.hiddenTables);
   const tableColors = useAppStore((s) => s.tableColors);
   const selection = useAppStore((s) => s.selection);
+  // Keep the table-only selection used by export and auto-layout separate from the
+  // extra movement targets. Replacing the selection automatically ends Select All.
+  const [wholeDiagram, setWholeDiagram] = useState<Set<string> | null>(null);
+  const selectAll = useRef<() => void>(() => {});
   const panMode = useAppStore((s) => s.panMode);
   const spacePan = useAppStore((s) => s.spacePan);
   const panActive = panMode || spacePan;
   const mergeConflicts = useAppStore((s) => s.mergeConflicts);
   const gitView = useAppStore((s) => s.gitView);
-  const readOnly = mergeConflicts != null || gitView != null;
+  const importPreview = useAppStore((s) => s.importPreview);
+  const readOnly = useAppStore(isCanvasReadOnly);
   const diffByTable = useAppStore((s) => s.diffByTable);
   const columnDiffByTable = useAppStore((s) => s.columnDiffByTable);
   const diffBaseByTable = useAppStore((s) => s.diffBaseByTable);
@@ -116,7 +126,8 @@ export function App(_props: AppProps) {
   const appearance = useAppStore((s) => s.settings.ui.diagramAppearance);
   const editingPrintLayout = appearance !== 'theme';
   const showOnlyPkFk = useAppStore((s) => s.showOnlyPkFk);
-  const showDeps = useAppStore((s) => s.showDeps);
+  const depsEnabled = useAppStore((s) => s.showDeps);
+  const showDeps = focus ? focus.links !== 'refs' : depsEnabled;
   const diffActive = gitView?.kind === 'diff';
   // `viewport` itself is deliberately NOT selected here: it changes on every pan/zoom frame and
   // would re-render the whole tree (spec 04). Only its LOD projection (a stable string) is.
@@ -209,6 +220,9 @@ export function App(_props: AppProps) {
   );
 
   const viewportRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus && viewportRef.current) fitToContent(viewportRef.current, 78);
+  }, [focus]);
   const worldRef = useRef<HTMLDivElement | null>(null);
   const [viewportRect, setViewportRect] = useState({ w: 0, h: 0 });
   // A merge mounts the world even with no parsed tables (the .dbml can conflict too): the ghosts
@@ -294,7 +308,11 @@ export function App(_props: AppProps) {
       const panActive = store.getState().panMode || store.getState().spacePan;
       if (shouldPanCanvas(e, onCanvas, emptyCanvas, store.getState().selection.size, panActive)) {
         e.preventDefault();
-        if (emptyCanvas) store.getState().setSelectedEdge(null);
+        if (emptyCanvas) {
+          store.getState().setSelectedEdge(null);
+          // A selection of only collapsed groups or labels has no visible tables.
+          if (e.button === 0 && !panActive) store.getState().clearSelection();
+        }
         panning = true;
         lastX = e.clientX;
         lastY = e.clientY;
@@ -393,6 +411,10 @@ export function App(_props: AppProps) {
       if (e.key !== 'Escape') return;
       if (isTextField(e.target as HTMLElement | null)) return;
       if (document.querySelector(ESCAPE_OWNING_OVERLAYS)) return;
+      if (store.getState().relationshipFocus) {
+        store.getState().setRelationshipFocus(null);
+        return;
+      }
       store.getState().clearSelection();
       store.getState().setSelectedEdge(null);
     };
@@ -413,6 +435,13 @@ export function App(_props: AppProps) {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const k = e.key.toLowerCase();
+      if (k === 'a' && !e.shiftKey && !e.altKey &&
+          (isCanvasTarget(t) || t === document.body || t === document.documentElement) &&
+          !document.querySelector(ESCAPE_OWNING_OVERLAYS)) {
+        e.preventDefault();
+        if (!isGestureActive()) selectAll.current();
+        return;
+      }
       // Mid-gesture the drag rewrites positions/waypoints from its pointerdown snapshot and then
       // pushes a command that clears `future`, so an undo here would be silently lost (spec 11).
       if ((k === 'z' || k === 'y') && isGestureActive()) {
@@ -518,6 +547,26 @@ export function App(_props: AppProps) {
     [schema, hiddenTables, collapsedTables],
   );
 
+  selectAll.current = () => {
+    const s = store.getState();
+    s.setSelectedEdge(null);
+    if (architectureScene) {
+      s.setSelection([...architectureScene.nodes, ...architectureScene.groups].map((item) => item.id)
+        .concat(architectureScene.notes.map((note) => note.layoutKey)));
+      return;
+    }
+    s.setSelection(renderedTables.map((t) => t.name));
+    setWholeDiagram(store.getState().selection);
+  };
+  const batch = useMemo<DragBatch | undefined>(() => {
+    if (selection !== wholeDiagram || architectureScene) return;
+    const tables = new Set(selection);
+    for (const group of derived.collapsedNodes) {
+      for (const name of groupsByName.get(group.name)?.tables ?? []) tables.add(name);
+    }
+    return { tables, labels: visibleLabels };
+  }, [selection, wholeDiagram, architectureScene, derived.collapsedNodes, groupsByName, visibleLabels]);
+
   const visibleTableCount = renderedTables.length + derived.collapsedNodes.length;
   const visibleCount = useMemo(() => {
     if (!visibleNames) return visibleTableCount;
@@ -534,7 +583,7 @@ export function App(_props: AppProps) {
       <div class={panActive ? 'ddd-viewport is-pan-mode' : 'ddd-viewport'} data-appearance={appearance} ref={viewportRef} tabIndex={0}>
         {worldMounted ? (
           <ErrorBoundary scope="canvas">
-          <div ref={attachWorld} class={readOnly ? 'ddd-world is-merge-locked' : 'ddd-world'}>
+          <div ref={attachWorld} class={readOnly ? 'ddd-world is-merge-locked' : batch ? 'ddd-world is-all-selected' : 'ddd-world'}>
             {snapToGrid ? (
               <div
                 class="ddd-grid"
@@ -549,7 +598,7 @@ export function App(_props: AppProps) {
             ) : null}
             {derived.containers.map((c) => {
               if (visibleNames && !visibleNames.has(containerId(c.name))) return null;
-              return <GroupContainer key={`container:${c.name}`} name={c.name} x={c.x} y={c.y} w={c.w} h={c.h} color={c.color} note={groupsByName.get(c.name)?.note} />;
+              return <GroupContainer batch={batch} key={`container:${c.name}`} name={c.name} x={c.x} y={c.y} w={c.w} h={c.h} color={c.color} note={groupsByName.get(c.name)?.note} />;
             })}
             {architectureScene ? <ArchitectureLayer scene={architectureScene} bounds={worldBbox} printing={editingPrintLayout} /> : <EdgeLayer
               refs={derived.effectiveRefs}
@@ -582,6 +631,7 @@ export function App(_props: AppProps) {
                   x={pos.x}
                   y={pos.y}
                   lod={lod}
+                  batch={batch}
                   selected={selection.has(t.name)}
                   color={tColor}
                   fkColumns={fkColumnsByTable.get(t.name)}
@@ -598,6 +648,7 @@ export function App(_props: AppProps) {
               if (visibleNames && !visibleNames.has(groupId(g.name))) return null;
               return (
                 <CollapsedGroupNode
+                  batch={batch}
                   key={g.name}
                   name={g.name}
                   tableCount={g.count}
@@ -612,7 +663,7 @@ export function App(_props: AppProps) {
               );
             })}
             {visibleLabels.map((label) => (
-              <LabelNode key={label.layoutKey} label={label}
+              <LabelNode batch={batch} key={label.layoutKey} label={label}
                 onEdit={() => setLabelDraft({ position: { x: label.x, y: label.y }, label })} />
             ))}
             {mergeConflicts ? <MergeGhosts tablesByName={tablesByName} viewportRect={viewportRect} lod={lod} /> : null}
@@ -644,8 +695,9 @@ export function App(_props: AppProps) {
           <div class="ddd-empty">{activeView ? 'This diagram view is empty.' : architecture ? 'Define architecture elements in the DBML file.' : 'Empty diagram. Define a table or right-click to add a label.'}</div>
         ) : null}
         <ErrorBoundary scope="toolbars">
-          {ready ? <AppMenu /> : null}
-          {ready ? <GroupPanel /> : null}
+          {focus ? <RelationshipBar model={model} focus={focus} /> : null}
+          {ready && !focus && !importPreview ? <AppMenu /> : null}
+          {ready && !focus && !importPreview ? <GroupPanel /> : null}
           {ready ? <ZoomButtons /> : null}
           {ready && !readOnly ? <ActionsPanel /> : null}
           {ready && mergeConflicts ? <MergePanel /> : null}
@@ -660,10 +712,11 @@ export function App(_props: AppProps) {
       ) : null}
       {ready ? (
         <div class="ddd-statusbar">
+          {importPreview ? 'Read-only SQL snapshot · ' : ''}
           {architecture ? `${architecture.nodes.length} elements · ${architecture.groups.length} groups · ${architecture.links.length} links`
             : `${visibleCount}/${totalTableCount} visible · ${derived.effectiveRefs.length} refs`} · zoom <ZoomPct />%
           {!architecture ? ` · LOD ${lod}` : ''}
-          {selection.size > 0 ? ` · ${selection.size} selected` : ''}
+          {batch ? ' · All selected' : selection.size > 0 ? ` · ${selection.size} selected` : ''}
         </div>
       ) : null}
       <ErrorBoundary scope="overlays">

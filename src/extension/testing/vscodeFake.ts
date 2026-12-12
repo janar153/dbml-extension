@@ -71,6 +71,7 @@ export class FakeTextDocument {
     this.text = next;
     this.version++;
     this.isDirty = true;
+    void documentChanges.fire({ document: this });
   }
   async save(): Promise<boolean> {
     fake.events.push('save');
@@ -174,6 +175,7 @@ interface InputBoxOptions {
   validateInput?: (value: string) => string | undefined | null;
 }
 
+const documentChanges = new Emitter<{ document: FakeTextDocument }>();
 const documents = new Map<string, FakeTextDocument>();
 
 async function documentFor(uri: Uri): Promise<FakeTextDocument> {
@@ -332,6 +334,12 @@ export const commands = {
 };
 
 export const languages = {
+  registerDefinitionProvider: () => ({ dispose() {} }),
+  registerRenameProvider: () => ({ dispose() {} }),
+  registerReferenceProvider: () => ({ dispose() {} }),
+  registerCompletionItemProvider: () => ({ dispose() {} }),
+  registerDocumentSymbolProvider: () => ({ dispose() {} }),
+  createDiagnosticCollection: () => ({ set() {}, delete() {}, dispose() {} }),
   registerDocumentLinkProvider(selector: unknown, provider: (typeof fake.linkProviders)[number]['provider']) {
     fake.linkProviders.push({ selector, provider });
     return { dispose: () => undefined };
@@ -341,6 +349,8 @@ export const languages = {
 export const FileType = { File: 1, Directory: 2, SymbolicLink: 64 };
 
 export const workspace = {
+  get textDocuments() { return [...documents.values()]; },
+  onDidChangeTextDocument: documentChanges.event,
   isTrusted: true,
   getWorkspaceFolder: () => undefined,
   fs: {
@@ -390,6 +400,7 @@ export const workspace = {
     update: () => Promise.resolve(),
   }),
   onDidChangeConfiguration: noopEvent,
+  onDidOpenTextDocument: noopEvent,
   onDidCloseTextDocument: noopEvent,
   workspaceFolders: undefined,
 };

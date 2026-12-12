@@ -1,13 +1,21 @@
+import { registerEditorProviders } from './editorProviders';
+import { registerDiagnostics } from './diagnostics';
 import * as vscode from 'vscode';
 import { disposeParseService, parseRequest } from './parseService';
+import { importSqlCommand, importSqliteCommand } from './importSqlCommand';
 import { DiagramPanel } from './panel';
 import { TableLinkStyle } from './tableLinkStyle';
 import './exporters'; // side-effect: register built-in exporters
 
 export function activate(context: vscode.ExtensionContext): void {
+  registerDiagnostics(context);
+  registerEditorProviders(context);
   const linkStyle = new TableLinkStyle();
   context.subscriptions.push(
     linkStyle,
+    vscode.commands.registerCommand('dbml-extension.importSqlite', (arg?: unknown) => importSqliteCommand(context, arg)),
+    vscode.commands.registerCommand('dbml-extension.importSql', (arg?: unknown, dialect?: unknown) =>
+      importSqlCommand(context, arg, dialect)),
     // Explorer context menu and editor/title pass the clicked resource; the palette passes nothing.
     vscode.commands.registerCommand('dbml-extension.openDiagram', async (arg?: unknown) => {
       const uri = arg instanceof vscode.Uri && isWorkingDbml(arg) ? arg : resolveActiveDbmlUri();

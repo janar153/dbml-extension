@@ -20,6 +20,7 @@ export type SchemaEditIntent =
   | { kind: 'label'; edit: LabelEdit; reservedKeys?: string[] }
   | { kind: 'addTable'; schema: string | null; table: string; group?: string }
   | { kind: 'addField'; table: QualifiedName }
+  | { kind: 'addDep'; from: ColumnRef; to: ColumnRef }
   | { kind: 'addRef'; from: ColumnRef; to: ColumnRef; op: RefOp }
   | { kind: 'delete'; target: SchemaDeleteTarget };
 
@@ -74,6 +75,7 @@ function planFor(src: string, model: Model, intent: SchemaEditIntent): Plan | st
     case 'label': return planLabelEdit(src, model, intent.edit, intent.reservedKeys);
     case 'addTable': return planAddTable(src, model, intent.schema, intent.table, intent.group);
     case 'addField': return planAddField(src, model, intent.table);
+    case 'addDep': return planDependency(src, model, intent.from, intent.to);
     case 'addRef': return planAddRef(src, model, intent.from, intent.to, intent.op);
     case 'delete': {
       const t = intent.target;
@@ -134,6 +136,30 @@ function planAddField(src: string, model: Model, table: QualifiedName): Plan | s
     ? { offset: ls, text: `${indent}${eol}`, cursor: indent.length }
     : { offset: close, text: `${eol}${indent}${eol}`, cursor: eol.length + indent.length };
   return { label: `Add field to ${short(table)}`, edits: [], cascade: [], cursorLine };
+}
+
+function planDependency(src: string, model: Model, from: ColumnRef, to: ColumnRef): Plan | string {
+  const a = locateColumn(model, from);
+  if (typeof a === 'string') return a;
+  const b = locateColumn(model, to);
+  if (typeof b === 'string') return b;
+  if (a.field === b.field) return 'select two different columns';
+  const linked = (source: ModelField, target: ModelField) => source.depEdges?.some(edge =>
+    edge.upstreamFields.includes(source) && edge.downstreamFields.includes(target));
+  if (linked(a.field, b.field)) return 'this dependency already exists';
+  const path = refTargetText(a.table, from.column) + ' -> ' + refTargetText(b.table, to.column);
+  const eol = eolOf(src);
+  const newText = (src.endsWith('\n') ? '' : eol) + 'Dep: ' + path + eol;
+  return {
+    label: 'Add dependency ' + path, cascade: [],
+    edits: [{ start: src.length, end: src.length, newText }],
+    verify(after) {
+      const first = locateColumn(after, from);
+      const last = locateColumn(after, to);
+      return typeof first !== 'string' && typeof last !== 'string' && linked(first.field, last.field)
+        ? null : 'the dependency would not resolve to the chosen columns';
+    },
+  };
 }
 
 function planAddRef(src: string, model: Model, from: ColumnRef, to: ColumnRef, op: RefOp): Plan | string {

@@ -157,8 +157,9 @@ Un bloque `Dep` no puede mezclar aristas de tabla y de columna (lo rechaza el pa
 
 ### `headercolor` y selector de color
 
-- Color efectivo de la tabla = `layout.tables[t].color ?? table.headerColor ?? token`.
-  "Reset" vuelve a `headerColor`.
+- Color efectivo de la tabla = `layout.tables[t].color ?? table.headerColor ?? groupColor ?? token`.
+  El fondo de la cabecera respeta este orden en los temas VS Code, Print Light y Print Dark.
+  "Reset" elimina el color del sidecar y recupera el siguiente color disponible.
 - Cambiar el color desde la UI cuando no había color en el sidecar y la tabla tiene
   `headerColor` → el webview envía `notify:headerColorOverride`. El host responde con
   `showWarningMessage(…, 'Learn more')` y el botón abre la sección del README "Design vs data".
@@ -275,3 +276,5 @@ El sidecar no cambia de schema: las deps sólo agregan claves `dep:*` en `edges`
 - [07 — budgets](07-performance-budgets.md)
 - [12 — design system](12-design-system.md)
 - [17 — export de imagen](17-export-image.md)
+
+Las dependencias entre columnas de la misma tabla salen y vuelven por el lado derecho en el lienzo y la exportación, salvo que se elijan otros puertos.

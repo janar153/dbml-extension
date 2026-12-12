@@ -1,3 +1,4 @@
+import { SchemaInspector } from './schemaInspector';
 import { useRef, useState } from 'preact/hooks';
 import { memo } from 'preact/compat';
 import type { Column, ColumnDiffEntry, QualifiedName, Table, TableDiffStatus, WebviewToHost } from '../../shared/types';
@@ -5,7 +6,7 @@ import { keyLabel, renderedRows, type DiffKind } from '../layout/tableRows';
 import type { LodLevel } from './lod';
 import { estimateSize } from '../layout/autoLayout';
 import { typeLabel } from '../layout/printTable';
-import { startDrag } from '../drag/dragController';
+import { startDrag, type DragBatch } from '../drag/dragController';
 import { columnAt, startFkDrag } from '../drag/fkDrag';
 import { countResettableSelectionEdges, resetSelectedEdges, runEdgeOrdering, runSmartLayout } from '../layout/smartLayout';
 import { schedulePersist } from '../persistence';
@@ -24,6 +25,7 @@ interface TableNodeProps {
   y: number;
   lod: LodLevel;
   selected: boolean;
+  batch?: DragBatch;
   color?: string;
   fkColumns?: Set<string>;
   foreignKeys?: Set<string>;
@@ -39,7 +41,7 @@ interface TableNodeProps {
   recordCount?: number;
 }
 
-function TableNodeImpl({ table, x, y, lod, selected, color, fkColumns, foreignKeys, diffStatus, dimmed, diffBase, columnDiff, recordCount }: TableNodeProps) {
+function TableNodeImpl({ batch, table, x, y, lod, selected, color, fkColumns, foreignKeys, diffStatus, dimmed, diffBase, columnDiff, recordCount }: TableNodeProps) {
   // The rect LOD sizes itself from estimateSize (density-dependent) instead of CSS, so the memoized
   // node must re-render on a density change or it keeps the previous density's box.
   useAppStore((s) => s.settings.ui.density);
@@ -51,7 +53,7 @@ function TableNodeImpl({ table, x, y, lod, selected, color, fkColumns, foreignKe
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; column?: string } | null>(null);
 
   const onPointerDown = (e: PointerEvent) => {
-    startDrag(e, table.name, e.currentTarget as HTMLElement);
+    startDrag(e, table.name, e.currentTarget as HTMLElement, batch);
   };
   const onDblClick = (e: MouseEvent) => {
     e.stopPropagation();
@@ -94,7 +96,11 @@ function TableNodeImpl({ table, x, y, lod, selected, color, fkColumns, foreignKe
   // Schema intents (spec 19); the host re-checks the read-only gate (spec 16, both layers).
   const readOnly = ctxMenu ? isCanvasReadOnly(store.getState()) : false;
   const post = (msg: WebviewToHost) => { if (!isCanvasReadOnly(store.getState())) postToHost(msg); };
-  const ctxItems: ContextMenuItem[] = [];
+  const [inspect, setInspect] = useState<{ column?: string } | null>(null);
+  const ctxItems: ContextMenuItem[] = [{
+    label: ctxMenu?.column === undefined ? 'Inspect table' : 'Inspect column',
+    onClick: () => setInspect({ column: ctxMenu?.column }),
+  }];
   if (ctxMenu?.column !== undefined) {
     const column = ctxMenu.column;
     ctxItems.push(
@@ -103,6 +109,10 @@ function TableNodeImpl({ table, x, y, lod, selected, color, fkColumns, foreignKe
     );
   }
   ctxItems.push(
+    { label: 'Focus relationships', disabled: readOnly, onClick: () => {
+      const state = store.getState();
+      state.setRelationshipFocus({ table: table.name, depth: 1, links: 'both', schema: '', previous: state.viewport });
+    } },
     { label: 'Add field', disabled: readOnly, onClick: () => post({ type: 'schema:addField', payload: { table: table.name } }) },
     { label: '', onClick: () => {}, separator: true },
     { label: 'Export Schema', onClick: () => store.getState().setExportPromptOpen(true) },
@@ -137,15 +147,18 @@ function TableNodeImpl({ table, x, y, lod, selected, color, fkColumns, foreignKe
     { label: 'Delete table', danger: true, disabled: readOnly, onClick: () => post({ type: 'schema:delete', payload: { kind: 'table', table: table.name } }) },
   );
 
-  const ctxMenuEl = ctxMenu ? (
+  const ctxMenuEl = <>
+    {inspect && <SchemaInspector table={table} column={inspect.column} close={() => setInspect(null)} />}
+    {ctxMenu && (
     <ContextMenu x={ctxMenu.x} y={ctxMenu.y} items={ctxItems} onClose={() => setCtxMenu(null)} />
-  ) : null;
+    )}
+  </>;
 
   const selClass = selected ? ' is-selected' : '';
   // Diff marker (border) + background-dim. Column-level changes render inline as a unified diff.
   const diffClass = (diffStatus ? ` is-diff-${diffStatus}` : '') + (dimmed ? ' is-diff-dimmed' : '');
 
-  const headerStyle: Record<string, string> = color && !printing
+  const headerStyle: Record<string, string> = color
     ? { background: withAlpha(color, 0.22), borderTopColor: color }
     : {};
 
@@ -310,12 +323,13 @@ function ColumnRow({ table, col, isFk, keys, printing, diffKind, onContextMenu }
   const diffCls = isAdd ? ' is-diff-add' : isDel ? ' is-diff-del' : '';
   const sign = isAdd ? '+' : isDel ? '−' : '';
   const onEnter = (e: Event) => {
-    if (!col.note) return;
+    const values = col.enumValues?.length ? 'Allowed values: ' + col.enumValues.join(', ') : '';
+    if (!col.note && !values) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     store.getState().setTooltip({
       title: col.name,
       subtitle: col.type,
-      body: col.note,
+      body: [values, col.note].filter(Boolean).join('\n\n'),
       x: rect.right + 10,
       y: rect.top,
     });
@@ -337,7 +351,7 @@ function ColumnRow({ table, col, isFk, keys, printing, diffKind, onContextMenu }
         {keys !== undefined ? <span class="ddd-table__col-key">{keys}</span> : null}
         <span class={`ddd-table__col-name${col.pk ? ' is-pk' : ''}`}>{col.name}</span>
         {col.pk && keys === undefined ? <IconKey size={10} /> : null}
-        {col.note ? <IconNote size={10} /> : null}
+        {col.note || col.enumValues?.length ? <IconNote size={10} /> : null}
       </span>
       <span class="ddd-table__col-right">
         <span class="ddd-table__col-type">{printing ? typeLabel(col) : col.type}</span>
@@ -347,7 +361,7 @@ function ColumnRow({ table, col, isFk, keys, printing, diffKind, onContextMenu }
       {live ? (
         <span
           class="ddd-table__col-port"
-          title="Drag to a column to add a reference"
+          title="Drag to a column to add a reference or dependency"
           onPointerDown={(e) => startFkDrag(e, { table, column: col.name }, e.currentTarget)}
         />
       ) : null}

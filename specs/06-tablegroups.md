@@ -40,7 +40,9 @@ Cuando un group está collapsed, todas sus tablas se sustituyen por el nodo-caja
 
 - **Posición**: centroide (promedio) de los centros de las tablas miembro. Recomputa en cada render (cheap).
 - **Tamaño**: fijo 220x80. No hay layout dedicado; el group "flota" sobre sus miembros invisibles.
-- **Drag**: NO soportado en v1. Para mover un group, expandir → arrastrar tablas → colapsar.
+- **Arrastre** desde la etiqueta del grupo expandido o el nodo colapsado mueve todas sus
+  tablas según la pertenencia declarada en DBML. Las tablas superpuestas ajenas al grupo
+  conservan su posición. Con todo el diagrama seleccionado, cada tabla se desplaza una sola vez.
 - **Double-click** en el group-box → expande (toggle collapsed off).
 
 ## Label de nombre al hover en zoom bajo
@@ -107,10 +109,9 @@ Estado groups forma parte de `layout.groups` y viaja en `layout:persist` al host
 
 ## Limitaciones v1 conocidas
 
-1. **Collapsed group no se puede arrastrar directamente**. User debe expandir primero.
-2. **Edges entre colapsados pueden solaparse** si hay múltiples groups apilados cerca. v2: offsetting.
-3. **Groups cross-schema** no soportados: un group no puede tener tablas de schemas distintos en v1 si colisionan nombres. (DBML nativo tampoco lo soporta limpio).
-4. **No hay "solo este group"** helper. Para aislar un contexto DDD hay que ocultar todos los demás manualmente. Feature v1.1.
+1. **Edges entre colapsados pueden solaparse** si hay múltiples groups apilados cerca. v2: offsetting.
+2. **Groups cross-schema** no soportados: un group no puede tener tablas de schemas distintos en v1 si colisionan nombres. (DBML nativo tampoco lo soporta limpio).
+3. **No hay "solo este group"** helper. Para aislar un contexto DDD hay que ocultar todos los demás manualmente. Feature v1.1.
 
 ## Test plan
 

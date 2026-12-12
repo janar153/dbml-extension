@@ -1,5 +1,6 @@
 import { architectureBounds, buildArchitectureScene, positionArchitectureCaptions } from '../layout/architectureLayout';
 import { diagramAnnotations } from '../layout/diagramLabels';
+import { neighborhood } from '../layout/relationshipFocus';
 import { activeDiagramView, schemaForView } from '../layout/diagramView';
 import { store, type AppState } from '../state/store';
 import { deriveSceneGeometry, sceneBounds, type SceneGeometry } from './sceneGeometry';
@@ -63,7 +64,8 @@ export function resetView(): void {
 /** What is drawn right now, computed from the store (the camera helpers run outside App's memos). */
 export function liveScene(state: AppState): { scene: SceneGeometry; rows: RowGeometry; schema: AppState['schema'] } {
   const { positions } = state;
-  const schema = schemaForView(state.schema, activeDiagramView(state.schema, state.activeDiagramView));
+  const model = schemaForView(state.schema, activeDiagramView(state.schema, state.activeDiagramView));
+  const schema = state.relationshipFocus ? neighborhood(model, state.relationshipFocus) : model;
   const tablesByName = new Map(schema.tables.map((t) => [t.name, t]));
   const rows = buildRowGeometry({
     tables: schema.tables,

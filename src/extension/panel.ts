@@ -1,3 +1,4 @@
+import { liveProject } from './liveProject';
 import { architectureKeys } from '../shared/architecture';
 import * as vscode from 'vscode';
 import { diagramImageFiles, loadDiagramImages, projectImageUri } from './projectImages';
@@ -176,7 +177,7 @@ export class DiagramPanel {
         this.post({ type: 'layout:placeLabel', payload: { key, layout } });
       },
     });
-    this.webviewPanel.webview.html = this.renderHtml();
+    this.webviewPanel.webview.html = DiagramPanel.renderHtml(context, this.webviewPanel.webview);
     this.webviewPanel.webview.onDidReceiveMessage(
       (msg: WebviewToHost) => this.handleWebviewMessage(msg),
       null,
@@ -193,7 +194,7 @@ export class DiagramPanel {
 
     this.disposables.push(
       vscode.window.onDidChangeActiveColorTheme(() => {
-        this.post({ type: 'theme:change', payload: { kind: this.currentThemeKind() } });
+        this.post({ type: 'theme:change', payload: { kind: DiagramPanel.currentThemeKind() } });
       }),
       onSettingsChange(() => {
         this.post({ type: 'settings:loaded', payload: loadSettings() });
@@ -438,6 +439,9 @@ export class DiagramPanel {
       case 'schema:addField':
         void this.schemaEditor.addField(msg.payload.table);
         return;
+      case 'schema:addDep':
+        void this.schemaEditor.addDep(msg.payload.from, msg.payload.to);
+        return;
       case 'schema:addRef':
         void this.schemaEditor.addRef(msg.payload.from, msg.payload.to, msg.payload.op);
         return;
@@ -603,7 +607,7 @@ export class DiagramPanel {
     await this.sendSchema();
     this.maybePostMerge(); // after schema, so the ghost tables can render
     if (overlay && this.gitOverlay) this.post(overlay); // a merge found meanwhile takes over instead
-    this.post({ type: 'theme:change', payload: { kind: this.currentThemeKind() } });
+    this.post({ type: 'theme:change', payload: { kind: DiagramPanel.currentThemeKind() } });
     this.post({ type: 'settings:loaded', payload: loadSettings() });
     this.post({ type: 'exporters:list', payload: { exporters: listExporters() } });
     void this.sendGitStatus();
@@ -635,10 +639,11 @@ export class DiagramPanel {
     const postsBefore = this.schemaPosts;
     let payload: { schema: Schema; parseError: ParseError | null };
     try {
-      const bytes = await vscode.workspace.fs.readFile(this.dbmlUri);
-      const source = new TextDecoder('utf-8').decode(bytes);
+      const buffer = vscode.workspace.textDocuments.find((doc) =>
+        doc.isDirty && doc.uri.toString() === this.dbmlUri.toString());
+      const source = buffer?.getText() ?? new TextDecoder().decode(await vscode.workspace.fs.readFile(this.dbmlUri));
       const channel = `live:${this.dbmlUri.toString()}`;
-      const project = this.dbmlProject();
+      const project = liveProject(this.dbmlUri);
       const result = project
         ? (await parseRequest({ op: 'parse', source, project }, channel)) ?? null
         : await parseAsync(source, channel);
@@ -1321,6 +1326,16 @@ export class DiagramPanel {
   }
 
   private setupWatchers(): void {
+    const refresh = (doc: vscode.TextDocument) => {
+      if (doc.uri.toString() === this.dbmlUri.toString() ||
+          (doc.uri.scheme === 'file' && this.moduleWatchers.has(doc.uri.fsPath))) {
+        this.scheduleExternalReload(false, true);
+      }
+    };
+    this.disposables.push(
+      vscode.workspace.onDidChangeTextDocument(({ document }) => refresh(document)),
+      vscode.workspace.onDidCloseTextDocument(refresh),
+    );
     const parentUri = vscode.Uri.joinPath(this.dbmlUri, '..');
     const dbmlName = this.shortName(this.dbmlUri);
     const layoutSidecar = sidecarUri(this.dbmlUri);
@@ -1367,10 +1382,10 @@ export class DiagramPanel {
    * schema let the webview auto-place tables that only exist in the previous revision, and the next
    * edit wrote those phantom entries into the new branch's sidecar.
    */
-  private scheduleExternalReload(sidecarTouched: boolean): void {
+  private scheduleExternalReload(sidecarTouched: boolean, bufferOnly = false): void {
     if (this.disposed) return;
     if (sidecarTouched) this.sidecarEventPending = true;
-    this.scheduleGitStatus();
+    if (!bufferOnly) this.scheduleGitStatus();
     if (this.schemaTimer) clearTimeout(this.schemaTimer);
     this.schemaTimer = setTimeout(() => {
       this.schemaTimer = null;
@@ -1418,7 +1433,7 @@ export class DiagramPanel {
     this.pendingPersist = null;
   }
 
-  private currentThemeKind(): 'light' | 'dark' {
+  private static currentThemeKind(): 'light' | 'dark' {
     return vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark ||
       vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast
       ? 'dark'
@@ -1441,13 +1456,33 @@ export class DiagramPanel {
     return parts[parts.length - 1] ?? 'diagram';
   }
 
-  private renderHtml(): string {
-    const webview = this.webviewPanel.webview;
+  /** A snapshot has no file watcher, sidecar or command handlers. Only hydrate on ready. */
+  static previewImport(context: vscode.ExtensionContext, filename: string, schema: Schema): void {
+    const panel = vscode.window.createWebviewPanel(
+      'dbml-extension.importPreview', 'SQL import snapshot — ' + filename,
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview')] },
+    );
+    const listener = panel.webview.onDidReceiveMessage((msg: WebviewToHost) => {
+      if (msg.type !== 'ready') return;
+      const messages: HostToWebview[] = [
+        { type: 'layout:loaded', payload: emptyLayout() },
+        { type: 'settings:loaded', payload: loadSettings() },
+        { type: 'theme:change', payload: { kind: DiagramPanel.currentThemeKind() } },
+        { type: 'schema:update', payload: { schema, parseError: null } },
+      ];
+      for (const message of messages) void panel.webview.postMessage(message);
+    });
+    panel.onDidDispose(() => listener.dispose());
+    panel.webview.html = DiagramPanel.renderHtml(context, panel.webview, true);
+  }
+
+  private static renderHtml(context: vscode.ExtensionContext, webview: vscode.Webview, preview = false): string {
     const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webview', 'webview.js'),
+      vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview', 'webview.js'),
     );
     const codiconUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webview', 'codicon.css'),
+      vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview', 'codicon.css'),
     );
     const nonce = generateNonce();
     const csp = [
@@ -1473,7 +1508,7 @@ export class DiagramPanel {
 </style>
 </head>
 <body>
-<div id="root"></div>
+<div id="root"${preview ? ' data-import-preview' : ''}></div>
 <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;

@@ -160,3 +160,5 @@ Outline y las migas de pan usan el rango del bloque y el del nombre de cada tabl
 El autocompletado usa el contexto del compilador para sugerir tablas, columnas y tipos enumerados. Después de `esquema.tabla.` también consulta las columnas del árbol sintáctico.
 
 Buscar todas las referencias consulta los símbolos resueltos por el compilador. En áreas de trabajo de confianza se incluyen los archivos DBML de la carpeta para localizar también usos desde otros módulos. Los nombres de esquemas distintos se resuelven por separado.
+
+F12 navega desde una referencia de tabla, columna o tipo enumerado hasta el rango del nombre declarado. El worker sigue los módulos importados dentro del área de trabajo de confianza.

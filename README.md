@@ -10,7 +10,7 @@ Interactive diagram for `.dbml` files, rendered beside the editor. The **source 
 
 VS Code reports DBML errors in **Problems** as you type, even without an open diagram.
 
-Press **Ctrl+Space** in a reference or column type to suggest tables, columns and enums. Use **Find All References** (Shift+F12) to locate uses of a declaration in the current DBML project. Use **Outline** and breadcrumbs to navigate tables, columns, enums, enum values and table groups.
+Press **Ctrl+Space** in a reference or column type to suggest tables, columns and enums. Press **F12** on a referenced table, column or enum type to jump to its declaration. Use **Find All References** (Shift+F12) to locate uses of a declaration in the current DBML project. Use **Outline** and breadcrumbs to navigate tables, columns, enums, enum values and table groups.
 
 ## DBML in action
 

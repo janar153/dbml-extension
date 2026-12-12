@@ -68,6 +68,15 @@ function location(node: SyntaxSpan): SymbolLocation {
 
 export function references(source: string, cursor: Cursor, project: DbmlProject | undefined,
   files: string[], includeDeclaration: boolean): SymbolLocation[] {
+  return symbolLocations(source, cursor, project, files, includeDeclaration ? 'all' : 'uses');
+}
+
+export function definitions(source: string, cursor: Cursor, project?: DbmlProject): SymbolLocation[] {
+  return symbolLocations(source, cursor, project, [], 'definition');
+}
+
+function symbolLocations(source: string, cursor: Cursor, project: DbmlProject | undefined,
+  files: string[], mode: 'definition' | 'all' | 'uses'): SymbolLocation[] {
   const { parser, compiler, file } = tools(source, cursor, project);
   // Incoming uses can live in other entry points. Load via the same trusted layout
   // as parsing, including unsaved edits and realpath containment checks.
@@ -86,8 +95,9 @@ export function references(source: string, cursor: Cursor, project: DbmlProject 
       if (!name) continue;
       const target = node === symbol.declaration ? name : node;
       if (cursor.offset < target.start || cursor.offset > target.end) continue;
+      if (mode === 'definition') return [location(name)];
       const uses = compiler.symbolReferences(symbol).map(location);
-      return includeDeclaration ? [location(name), ...uses] : uses;
+      return mode === 'all' ? [location(name), ...uses] : uses;
     }
   }
   return [];

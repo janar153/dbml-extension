@@ -48,6 +48,14 @@ function locations(doc: vscode.TextDocument, results: import('./languageTools').
     new vscode.Range(start.line, start.column, end.line, end.column)));
 }
 
+async function definitions(doc: vscode.TextDocument, position: vscode.Position) {
+  const version = doc.version;
+  const results = await parseRequest({
+    op: 'definitions', source: doc.getText(), cursor: cursorAt(doc, position), project: liveProject(doc.uri),
+  }, 'definitions:' + doc.uri.toString());
+  return results && version === doc.version ? locations(doc, results) : [];
+}
+
 async function references(doc: vscode.TextDocument, position: vscode.Position, options: vscode.ReferenceContext,
   token: vscode.CancellationToken) {
   const version = doc.version;
@@ -66,6 +74,7 @@ async function references(doc: vscode.TextDocument, position: vscode.Position, o
 
 export function registerEditorProviders(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
+    vscode.languages.registerDefinitionProvider(selector, { provideDefinition: definitions }),
     vscode.languages.registerReferenceProvider(selector, { provideReferences: references }),
     vscode.languages.registerCompletionItemProvider(selector, { provideCompletionItems: completions }, '.', '>', '<', '-'),
     vscode.languages.registerDocumentSymbolProvider(selector, { provideDocumentSymbols: documentSymbols }),

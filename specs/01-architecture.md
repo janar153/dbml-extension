@@ -151,3 +151,8 @@ Package manager: **pnpm** (no npm, no yarn). Lockfile: `pnpm-lock.yaml`. Campo `
 - **No React, Preact**: webview arranca más rápido, menos memoria. API idéntica.
 - **Zustand en vez de Context**: selectores evitan re-renders innecesarios; crítico cuando hay 5000 nodos potenciales.
 - **Webview no persistente** (`retainContextWhenHidden: false`): ahorra memoria cuando usuario cambia de tab; re-hidrata desde host al volver.
+
+## Navegación en el editor
+
+El worker obtiene las declaraciones del árbol sintáctico incluso durante ediciones incompletas.
+Outline y las migas de pan usan el rango del bloque y el del nombre de cada tabla, columna, enumeración, valor y grupo.

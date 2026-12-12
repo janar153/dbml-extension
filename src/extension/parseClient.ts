@@ -13,6 +13,7 @@ export type ParseResult = ReturnType<typeof parseDbml>;
  * lookup or edit computed from it (go-to-source, document links, spec 19 schema edits).
  */
 export interface ParseOps {
+  outline: { request: { source: string }; result: import('./outline').OutlineEntry[] };
   diagnostics: { request: { source: string; project?: DbmlProject }; result: DbmlIssue[] };
   importSql: { request: { source: string; dialect: ImportDialect }; result: ImportResult };
   parse: { request: { source: string; project?: DbmlProject }; result: ParseResult };
@@ -59,6 +60,7 @@ function crashReply(job: Job, message: string): ParseReply {
   const id = job.id;
   switch (job.request.op) {
     case 'diagnostics': return { id, op: 'diagnostics', value: [] };
+    case 'outline': return { id, op: 'outline', value: [] };
     case 'parse': return { id, op: 'parse', value: { schema: null, error: { message } } };
     case 'importSql': return { id, op: 'importSql', value: { ok: false, message } };
     case 'sql': return { id, op: 'sql', value: { ok: false, message } };

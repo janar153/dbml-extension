@@ -1,3 +1,4 @@
+import { outline } from './outline';
 import type { ParseJob, ParseReply } from './parseClient';
 import { dbmlIssues, parseDbml } from './parser';
 import { importSql } from './sqlImport';
@@ -10,6 +11,7 @@ export function runParseJob(job: ParseJob): ParseReply {
   const id = job.id;
   switch (job.op) {
     case 'diagnostics': return { id, op: 'diagnostics', value: dbmlIssues(job.source, job.project) };
+    case 'outline': return { id, op: 'outline', value: outline(job.source) };
     case 'parse': return { id, op: 'parse', value: parseDbml(job.source, job.project) };
     case 'importSql': return { id, op: 'importSql', value: importSql(job.source, job.dialect) };
     case 'sql': {

@@ -1,3 +1,4 @@
+import { registerEditorProviders } from './editorProviders';
 import { registerDiagnostics } from './diagnostics';
 import * as vscode from 'vscode';
 import { disposeParseService, parseRequest } from './parseService';
@@ -8,6 +9,7 @@ import './exporters'; // side-effect: register built-in exporters
 
 export function activate(context: vscode.ExtensionContext): void {
   registerDiagnostics(context);
+  registerEditorProviders(context);
   const linkStyle = new TableLinkStyle();
   context.subscriptions.push(
     linkStyle,

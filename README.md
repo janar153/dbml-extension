@@ -10,6 +10,8 @@ Interactive diagram for `.dbml` files, rendered beside the editor. The **source 
 
 VS Code reports DBML errors in **Problems** as you type, even without an open diagram.
 
+Use **Outline** and breadcrumbs to navigate tables, columns, enums, enum values and table groups.
+
 ## DBML in action
 
 ### Three diagram appearances

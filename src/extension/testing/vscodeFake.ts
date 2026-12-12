@@ -334,6 +334,7 @@ export const commands = {
 };
 
 export const languages = {
+  registerDocumentSymbolProvider: () => ({ dispose() {} }),
   createDiagnosticCollection: () => ({ set() {}, delete() {}, dispose() {} }),
   registerDocumentLinkProvider(selector: unknown, provider: (typeof fake.linkProviders)[number]['provider']) {
     fake.linkProviders.push({ selector, provider });

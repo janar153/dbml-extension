@@ -150,7 +150,7 @@ function TableNodeImpl({ batch, table, x, y, lod, selected, color, fkColumns, fo
   // Diff marker (border) + background-dim. Column-level changes render inline as a unified diff.
   const diffClass = (diffStatus ? ` is-diff-${diffStatus}` : '') + (dimmed ? ' is-diff-dimmed' : '');
 
-  const headerStyle: Record<string, string> = color && !printing
+  const headerStyle: Record<string, string> = color
     ? { background: withAlpha(color, 0.22), borderTopColor: color }
     : {};
 

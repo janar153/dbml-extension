@@ -198,6 +198,28 @@ describe('git panel ops', () => {
     expect(git('status', '--porcelain', '--', 'd.dbml.layout.json')).toBe('?? d.dbml.layout.json\n');
   });
 
+  it('pops the selected stash after renumbering and refuses a disappeared stash', async () => {
+    const panel = await open();
+    const git = gitIn(panel.dir);
+    git('add', '-A'); git('commit', '-qm', 'base');
+    const file = join(panel.dir, 'd.dbml');
+    writeFileSync(file, `${DBML}\n// selected`);
+    git('stash', 'push', '-q');
+    const sha = git('rev-parse', 'stash').trim();
+    writeFileSync(file, `${DBML}\n// newer`);
+    git('stash', 'push', '-q');
+    const newer = git('rev-parse', 'stash');
+    panel.mark();
+    await panel.web.receive({ type: 'git:stashPop', payload: { sha } });
+    await vi.waitFor(() => expect(panel.since('git:opResult')).toHaveLength(1));
+    expect(readFileSync(file, 'utf8')).toContain('// selected');
+    expect(git('rev-parse', 'stash')).toBe(newer);
+    panel.mark();
+    await panel.web.receive({ type: 'git:stashApply', payload: { sha } });
+    await vi.waitFor(() => expect(panel.since('git:opResult')[0]?.payload).toMatchObject({ ok: false }));
+    expect(panel.since('git:stashes')[0]?.payload).toMatchObject({ stashes: [{ sha: newer.trim() }] });
+  });
+
   it('treats a stash pop that stops on a layout conflict as applied, and opens the merge', async () => {
     const h = await open();
     const git = gitIn(h.dir);
@@ -207,7 +229,7 @@ describe('git panel ops', () => {
     h.writeSidecar(sidecarText({ 'public.a': { x: 500, y: 0 }, 'public.b': { x: 400, y: 0 } }));
     git('commit', '-q', '-am', 'teammate moved a');
     h.mark();
-    await h.web.receive({ type: 'git:stashPop', payload: { ref: 'stash@{0}' } });
+    await h.web.receive({ type: 'git:stashPop', payload: { sha: git('rev-parse', 'stash').trim() } });
     await vi.waitFor(() => expect(h.since('git:opResult')).toHaveLength(1));
     expect((h.since('git:opResult')[0]!.payload as { ok: boolean }).ok).toBe(true);
     expect(h.since('merge:begin')).toHaveLength(1);

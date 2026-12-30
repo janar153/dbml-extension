@@ -46,6 +46,21 @@ afterAll(() => { for (const r of repos) rmSync(r, { recursive: true, force: true
 const suite = hasGit() ? describe : describe.skip;
 
 suite('git harness (real repo)', () => {
+  it('restores a literal bracketed filename without touching its glob match', async () => {
+    const { repo, git } = newRepo();
+    repos.push(repo);
+    const target = 'schema[1].dbml';
+    const other = 'schema1.dbml';
+    for (const name of [target, other]) writeFileSync(join(repo, name), 'base');
+    git('add', '-A'); git('commit', '-qm', 'base');
+    for (const name of [target, other]) writeFileSync(join(repo, name), 'edit');
+    const changes = await gitStatusPorcelain(repo, [target]);
+    expect(changes.map(change => change.relpath)).toEqual([target]);
+    await gitRestore(repo, [target]);
+    expect(readFileSync(join(repo, target), 'utf8')).toBe('base');
+    expect(readFileSync(join(repo, other), 'utf8')).toBe('edit');
+  });
+
   it('reports branch, scoped status, scoped commit, and log', async () => {
     const { repo, git } = newRepo();
     repos.push(repo);

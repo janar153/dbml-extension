@@ -294,6 +294,7 @@ export interface GitCommitMeta {
 
 /** One stash entry. `ref` = `stash@{N}`, `index` = N. */
 export interface GitStashEntry {
+  sha: string;
   ref: string;
   index: number;
   message: string;
@@ -520,8 +521,8 @@ export type WebviewToHost =
   | { type: 'git:requestStashes' }
   | { type: 'git:restore' }
   | { type: 'git:stashPush'; payload: { message?: string } }
-  | { type: 'git:stashApply'; payload: { ref: string } }
-  | { type: 'git:stashPop'; payload: { ref: string } }
+  | { type: 'git:stashApply'; payload: { sha: string } }
+  | { type: 'git:stashPop'; payload: { sha: string } }
   | { type: 'git:requestCommits' }
   | { type: 'git:timeTravel:enter'; payload: { sha: string; label: string } }
   | { type: 'git:timeTravel:exit' }

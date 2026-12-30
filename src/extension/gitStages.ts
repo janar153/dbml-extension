@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import type { GitStashEntry } from '../shared/types';
 
 const pexec = promisify(execFile);
 
@@ -27,16 +28,9 @@ export interface GitCommitMeta {
   subject: string;
 }
 
-/** One stash entry. `ref` is the addressable name (`stash@{N}`); `index` is N. */
-export interface GitStashEntry {
-  ref: string;
-  index: number;
-  message: string;
-}
-
 /** Low-level git runner. Captures stdout; throws on non-zero exit. */
 export async function runGit(args: string[], cwd: string): Promise<string> {
-  const { stdout } = await pexec('git', args, {
+  const { stdout } = await pexec('git', ['--literal-pathspecs', ...args], {
     cwd,
     maxBuffer: 64 * 1024 * 1024,
     windowsHide: true,
@@ -72,14 +66,13 @@ function canonicalDir(fsPath: string): string {
   }
 }
 
-/** Which of stages 1/2/3 exist for `relpath` (empty set = not unmerged). */
-export async function getUnmergedStages(repoRoot: string, relpath: string): Promise<Set<MergeStage>> {
+export async function getUnmergedStages(repoRoot: string, relpath: string): Promise<Map<MergeStage, string>> {
   const out = await runGit(['ls-files', '-u', '--', relpath], repoRoot);
-  const stages = new Set<MergeStage>();
+  const stages = new Map<MergeStage, string>();
   for (const line of out.split('\n')) {
     // `<mode> <sha> <stage>\t<path>`
-    const m = /^\S+ \S+ ([123])\t/.exec(line);
-    if (m) stages.add(Number(m[1]) as MergeStage);
+    const m = /^\S+ (\w+) ([123])\t/.exec(line);
+    if (m) stages.set(Number(m[2]) as MergeStage, m[1]!);
   }
   return stages;
 }
@@ -205,14 +198,14 @@ export async function gitStashPush(repoRoot: string, relpaths: string[], message
 /** All stash entries, newest first. Best-effort: [] on error. (Stashes are repo-global, not per-file.) */
 export async function gitStashList(repoRoot: string): Promise<GitStashEntry[]> {
   try {
-    const out = await runGit(['stash', 'list', '--pretty=format:%gd%x1f%s'], repoRoot);
+    const out = await runGit(['stash', 'list', '--pretty=format:%H%x1f%gd%x1f%s'], repoRoot);
     const entries: GitStashEntry[] = [];
     for (const line of out.split('\n')) {
       if (!line) continue;
-      const [ref, ...rest] = line.split('\x1f');
-      if (!ref) continue;
+      const [sha, ref, ...rest] = line.split('\x1f');
+      if (!sha || !ref) continue;
       const m = /stash@\{(\d+)\}/.exec(ref);
-      entries.push({ ref, index: m ? Number(m[1]) : entries.length, message: rest.join('\x1f') });
+      entries.push({ sha, ref, index: m ? Number(m[1]) : entries.length, message: rest.join('\x1f') });
     }
     return entries;
   } catch {

@@ -11,7 +11,8 @@ import { emptyLayout, LayoutConflictError, LayoutParseError, mergeLayout, migrat
 import { applyViewState, emptyViewState, extractViewState, mergeViewStateChange, readViewState, sameViewState, writeViewState, type ViewState } from './viewStateStore';
 import { applyDecisions, countKeys, detectSidecarConflict, toSerializableConflicts } from './mergeResolver';
 import { diffSchemas } from './schemaDiff';
-import type { MergeConflict } from './mergeThreeWay';
+import type { SidecarConflict } from './mergeResolver';
+import { isDeepStrictEqual } from 'node:util';
 import { getCurrentBranch, getRepoRoot, getUnmergedStages, gitAdd, gitCommit, gitLog, gitRestore, gitStashApply, gitStashList, gitUnstageNew, gitStashPop, gitStashPush, gitStatusPorcelain, showBlob, toRepoRelative } from './gitStages';
 import type { GitOp } from '../shared/types';
 import { getExporter, listExporters } from './exporters';
@@ -138,7 +139,7 @@ export class DiagramPanel {
   private schemaPosts = 0;
   /** Set while a conflicted sidecar awaits in-webview resolution; null otherwise. Holds the
    *  retained host-side conflicts so the webview only has to return per-conflict decisions. */
-  private pendingMerge: { conflicts: MergeConflict[]; merged: Layout; repoRoot: string; relpath: string } | null = null;
+  private pendingMerge: (SidecarConflict & { markers: string }) | null = null;
   /** The sidecar has conflict markers but git's stages could not be read (F04): still a merge, so
    *  still read-only, with no conflicts to pick until a clean read. */
   private mergeUnreadable = false;
@@ -405,10 +406,10 @@ export class DiagramPanel {
         void this.handleGitStashPush(msg.payload.message);
         return;
       case 'git:stashApply':
-        void this.handleGitStashOp('stashApply', msg.payload.ref);
+        void this.handleGitStashOp('stashApply', msg.payload.sha);
         return;
       case 'git:stashPop':
-        void this.handleGitStashOp('stashPop', msg.payload.ref);
+        void this.handleGitStashOp('stashPop', msg.payload.sha);
         return;
       case 'git:requestCommits':
         void this.sendCommits();
@@ -763,9 +764,10 @@ export class DiagramPanel {
       if (err instanceof LayoutConflictError) {
         this.diskSidecarText = err.conflictedText;
         this.diskSharedSerialized = null;
-        return this.handleConflict();
+        return this.handleConflict(err.conflictedText);
       }
       if (err instanceof LayoutParseError) {
+        this.pendingMerge = null;
         this.diskSidecarText = err.text;
         this.diskSharedSerialized = null;
         this.sidecarCorrupt = true;
@@ -787,10 +789,18 @@ export class DiagramPanel {
    * Returns the provisional (ours-biased) merge for spatial context; with zero conflicts it
    * writes + stages immediately, like the old auto path.
    */
-  private async handleConflict(): Promise<Layout> {
+  private async mergeIsCurrent(conflict: SidecarConflict, markers: string): Promise<boolean> {
+    const stages = await getUnmergedStages(conflict.repoRoot, conflict.relpath);
+    return isDeepStrictEqual(stages, conflict.stages) && await readSidecarText(this.dbmlUri) === markers;
+  }
+
+  private async handleConflict(markers: string): Promise<Layout> {
     let detected;
     try {
       detected = await detectSidecarConflict(this.dbmlUri);
+      if (!detected.conflicts.length && !await this.mergeIsCurrent(detected, markers)) {
+        return this.loadSharedLayout();
+      }
     } catch {
       // Never fall back to an editable layout: the first edit would overwrite both sides (F04).
       this.pendingMerge = null;
@@ -811,7 +821,7 @@ export class DiagramPanel {
     }
     // A persist debounced before the markers landed holds the pre-merge layout (F27).
     this.cancelPendingPersist();
-    this.pendingMerge = { conflicts, merged, repoRoot, relpath };
+    this.pendingMerge = { ...detected, markers };
     return merged;
   }
 
@@ -828,7 +838,7 @@ export class DiagramPanel {
     const error = this.mergeUnreadable ? MERGE_UNREADABLE : null;
     // Sides are part of the signature: the next rebase step can conflict on the same keys with new
     // values, and keeping the old ghosts would make Apply write a value the user never saw.
-    const sig = JSON.stringify({ conflicts, error });
+    const sig = JSON.stringify({ conflicts, error, stages: this.pendingMerge && [...this.pendingMerge.stages], markers: this.pendingMerge?.markers });
     if (sig === this.lastPostedMergeSig) return; // identical set already on screen — keep the user's picks
     if (this.lastPostedMergeSig !== null) {
       void vscode.window.showWarningMessage('DBML Extension: the layout changed on disk — the conflict list was refreshed.');
@@ -854,6 +864,11 @@ export class DiagramPanel {
       let resolved: Layout;
       try {
         resolved = applyDecisions(pending.merged, pending.conflicts, decisions);
+          if (!await this.mergeIsCurrent(pending, pending.markers)) {
+            this.post({ type: 'merge:applyFailed' });
+            await this.reloadFromDisk();
+            return;
+          }
         await this.writeShared(resolved);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -1021,14 +1036,21 @@ export class DiagramPanel {
   }
 
   /** Apply or pop a stash, then reload (a pop may surface conflict markers → merge resolver). */
-  private async handleGitStashOp(op: 'stashApply' | 'stashPop', ref: string): Promise<void> {
+  private async handleGitStashOp(op: 'stashApply' | 'stashPop', sha: string): Promise<void> {
     const scope = await this.diagramScope();
     if (!scope) { this.postOpResult(op, false, 'Not a git repository'); return; }
     const blocked = await this.mergeBlocksGitWrite(scope);
     if (blocked) { this.postOpResult(op, false, blocked); return; }
+    const stashes = await gitStashList(scope.repoRoot);
+    const stash = stashes.find(entry => entry.sha === sha);
+    if (!stash) {
+      this.post({ type: 'git:stashes', payload: { stashes } });
+      this.postOpResult(op, false, 'Stash no longer available. Select a stash from the refreshed list.');
+      return;
+    }
     try {
-      if (op === 'stashApply') await gitStashApply(scope.repoRoot, ref);
-      else await gitStashPop(scope.repoRoot, ref);
+      if (op === 'stashApply') await gitStashApply(scope.repoRoot, stash.sha);
+      else await gitStashPop(scope.repoRoot, stash.ref);
       await this.reloadFromDisk();
       await this.sendStashes();
       this.postOpResult(op, true);

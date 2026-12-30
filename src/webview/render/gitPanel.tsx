@@ -230,13 +230,13 @@ function StashPane({ status }: { status: GitStatusSummary }) {
     store.getState().setGitBusy(true);
     postToHost({ type: 'git:stashPush', payload: {} });
   };
-  const apply = (ref: string) => {
+  const apply = (sha: string) => {
     store.getState().setGitBusy(true);
-    postToHost({ type: 'git:stashApply', payload: { ref } });
+    postToHost({ type: 'git:stashApply', payload: { sha } });
   };
-  const pop = (ref: string) => {
+  const pop = (sha: string) => {
     store.getState().setGitBusy(true);
-    postToHost({ type: 'git:stashPop', payload: { ref } });
+    postToHost({ type: 'git:stashPop', payload: { sha } });
   };
 
   return (
@@ -257,10 +257,10 @@ function StashPane({ status }: { status: GitStatusSummary }) {
                 <span class="ddd-git-stash__ref">{s.ref}</span> {s.message}
               </span>
               <span class="ddd-git-stash__ops">
-                <Button variant="ghost" size="sm" onClick={() => apply(s.ref)} disabled={busy} title="Apply (keep in list)">
+                <Button variant="ghost" size="sm" onClick={() => apply(s.sha)} disabled={busy} title="Apply (keep in list)">
                   Apply
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => pop(s.ref)} disabled={busy} title="Apply and drop from list">
+                <Button variant="ghost" size="sm" onClick={() => pop(s.sha)} disabled={busy} title="Apply and drop from list">
                   Pop
                 </Button>
               </span>

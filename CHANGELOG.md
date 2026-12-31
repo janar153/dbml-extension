@@ -12,6 +12,7 @@
 - Block diff entry during time travel, including late host replies, so past layouts cannot become editable working state.
 - Prevent delayed auto-layout from overwriting table positions loaded during time-travel exits or disk reloads.
 - Keep edge ordering and resets keyed consistently with rendered edges, and discard legacy parser-ID sidecar entries.
+- Preserve cross-schema TableGroup membership and FK routing when a group is collapsed.
 - Preserve unsaved imported DBML modules in SQL exports and preserve SQLite `AUTOINCREMENT` during import.
 - Protect diagram undo from save-time edits and recover parser requests after synchronous worker failures.
 - Keep raster exports within canvas limits, disable edits when the entry DBML file is deleted, and refresh diagnostics when imported modules change.

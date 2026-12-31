@@ -3,8 +3,9 @@ import type { Dep, EdgeLayout, GroupLayout, QualifiedName, Ref, Schema, Table } 
 import { columnCenterY, estimateSize } from '../layout/autoLayout';
 import { buildRowGeometry, fkColumnsByTable } from '../layout/tableRows';
 import { store } from '../state/store';
+import { parseDbml } from '../../extension/parser';
 import { routeRefs } from './edgeRouter';
-import { SceneCache, type Scene, type SceneInputs } from './sceneCache';
+import { groupNodeId, SceneCache, type Scene, type SceneInputs } from './sceneCache';
 
 // 30 tables: g0 expanded (t0-t9), g1 collapsed (t10-t14), g2 hidden (t15-t19), t20-t29 ungrouped
 // with t25 individually hidden. Rows follow the PK/FK-only view, so sizes differ per table.
@@ -69,6 +70,37 @@ function expectSameScene(inc: Scene, full: Scene): void {
   expect(inc.worldBbox).toEqual(full.worldBbox);
   expect(indexDump(inc)).toEqual(indexDump(full));
 }
+
+describe('SceneCache — cross-schema TableGroup refs (F10)', () => {
+  it('keeps an FK route when a qualified group endpoint is collapsed', () => {
+    const parsed = parseDbml(`
+      Table core.users { id int [pk] }
+      Table billing.invoice { id int [pk]
+        user_id int [ref: > core.users.id] }
+      TableGroup Core { core.users }
+    `);
+    if (!parsed.schema) throw new Error(parsed.error.message);
+    const schema = parsed.schema;
+    const positions = new Map([['core.users', { x: 0, y: 0 }], ['billing.invoice', { x: 400, y: 0 }]]);
+    const tablesByName = new Map(schema.tables.map((table) => [table.name, table]));
+    const rows = buildRowGeometry({ tables: schema.tables, showOnlyPkFk: false, fkColumnsByTable: fkColumnsByTable(schema.refs) });
+    const scene = new SceneCache().update({
+      schema,
+      positions,
+      groupState: { Core: { collapsed: true } },
+      individuallyHidden: new Set(),
+      tablesByName,
+      rows,
+      edgeLayouts: new Map(),
+      density: 'cozy',
+      showDeps: true,
+    });
+    const [effectiveRef] = scene.derived.effectiveRefs;
+    expect([effectiveRef?.source.table, effectiveRef?.target.table]).toContain('billing.invoice');
+    expect([effectiveRef?.source.table, effectiveRef?.target.table]).toContain(groupNodeId('Core'));
+    expect(routeRefs(scene.derived.effectiveRefs, () => ({ x: 0, y: 0, w: 200, h: 100 }))).toHaveLength(1);
+  });
+});
 
 describe('SceneCache — incremental drag frames', () => {
   const { schema, groupState, hidden } = fixture();

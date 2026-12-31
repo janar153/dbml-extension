@@ -2,7 +2,7 @@
 
 **See your database schema as you type.** Open a live entity relationship diagram (ERD) beside your DBML, follow foreign keys across tables, and jump straight back to the column you want to change. Already have a database? Start from a SQL script or a local SQLite file.
 
-[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=janar153.dbml-extension) · [Try the Bookshop example](examples/bookshop.dbml) · [What’s new in 2.0.3](CHANGELOG.md) · [Report an issue](https://github.com/janar153/dbml-extension/issues)
+[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=janar153.dbml-extension) · [Try the Bookshop example](examples/bookshop.dbml) · [What’s new](CHANGELOG.md) · [Report an issue](https://github.com/janar153/dbml-extension/issues)
 
 ![DBML source and its interactive database diagram side by side in VS Code.](docs/media/dbml-diagram-preview.png)
 

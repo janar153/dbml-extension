@@ -2,7 +2,17 @@
 
 [GitHub repository](https://github.com/janar153/dbml-extension) · [Report an issue](https://github.com/janar153/dbml-extension/issues)
 
-## 2.0.3 — 2026-12-12
+## 2.0.4
+
+### Fixes and maintenance
+
+- Prevent overlapping shared layout writes from losing the latest diagram changes, and block writes when the sidecar cannot be read safely.
+- Preserve unsaved imported DBML modules in SQL exports and preserve SQLite `AUTOINCREMENT` during import.
+- Protect diagram undo from save-time edits and recover parser requests after synchronous worker failures.
+- Keep raster exports within canvas limits, disable edits when the entry DBML file is deleted, and refresh diagnostics when imported modules change.
+- Release completed parser document channels to avoid session-long memory growth.
+
+## 2.0.3
 
 ### Start from an existing database
 

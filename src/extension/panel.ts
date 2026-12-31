@@ -777,7 +777,15 @@ export class DiagramPanel {
         );
         return this.currentLayout;
       }
-      return emptyLayout();
+      this.pendingMerge = null;
+      this.diskSidecarText = null;
+      this.diskSharedSerialized = null;
+      this.sidecarCorrupt = true;
+      const message = err instanceof Error ? err.message : String(err);
+      void vscode.window.showWarningMessage(
+        `DBML Extension: failed to read layout file — ${message}. Fix permissions or restore the file to save layout changes.`,
+      );
+      return this.currentLayout;
     }
   }
 

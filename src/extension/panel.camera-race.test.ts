@@ -18,7 +18,7 @@ vi.mock('./layoutStore', async (importOriginal) => {
   };
 });
 
-import { fake, Uri } from './testing/vscodeFake';
+import { fake, Uri, workspace } from './testing/vscodeFake';
 import { DiagramPanel } from './panel';
 import { readSidecarText, parseLayout } from './layoutStore';
 import { readViewState } from './viewStateStore';
@@ -65,5 +65,23 @@ describe('camera saved while a layout flush is writing the sidecar (spec 03, F26
     const saved = parseLayout(text!);
     expect(saved.tables['public.a']).toMatchObject({ x: 250, y: 120 });
     expect(saved.tables['public.b']).toMatchObject({ x: 500, y: 80 });
+  });
+
+  it('does not overwrite the sidecar when reading it fails with a non-FileNotFound error', async () => {
+    const h = await openPanel();
+    await h.web.receive(persistPayload(h, { 'public.a': { x: 70, y: 0 }, 'public.b': { x: 400, y: 0 } }));
+    await settle(250);
+    await DiagramPanel.settle();
+
+    const spy = vi.spyOn(workspace.fs, 'readFile').mockRejectedValueOnce(new Error('EACCES: permission denied'));
+    await h.web.receive(persistPayload(h, { 'public.a': { x: 999, y: 999 }, 'public.b': { x: 400, y: 0 } }));
+    await settle(250);
+    await DiagramPanel.settle();
+    spy.mockRestore();
+
+    const text = await readSidecarText(h.dbml as never);
+    expect(text).not.toBeNull();
+    const saved = parseLayout(text!);
+    expect(saved.tables['public.a']).toMatchObject({ x: 70, y: 0 });
   });
 });

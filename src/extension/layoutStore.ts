@@ -81,13 +81,15 @@ export function migrateInlineLabelLayout(layout: Layout, notes: readonly Diagram
   return changed ? { ...layout, labels } : layout;
 }
 
-/** Raw sidecar text, or null when the file is missing/unreadable. */
+/** Raw sidecar text, or null when the file is missing. */
 export async function readSidecarText(dbmlUri: vscode.Uri): Promise<string | null> {
   try {
     const bytes = await vscode.workspace.fs.readFile(sidecarUri(dbmlUri));
     return new TextDecoder('utf-8').decode(bytes);
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof vscode.FileSystemError && err.code === 'FileNotFound') return null;
+    if ((err as { code?: string } | null)?.code === 'ENOENT') return null;
+    throw err;
   }
 }
 

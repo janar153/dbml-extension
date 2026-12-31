@@ -22,6 +22,8 @@
 - Preserve DBML literal and SQL-expression defaults on TypeORM primary columns.
 - Preserve composite keys, relation targets/actions, nullable columns, and valid TypeScript names in TypeORM exports; warn on class-name collisions and unsupported PostgreSQL type suffixes.
 - Keep selected-scope relation warnings and export the historical schema shown during Git time travel.
+- Keep grouped layouts disjoint, protect async arrange and drag history, and include routed edges in canvas and export bounds.
+- Preserve editable edge routing across resets and gestures, and keep layout ordering deterministic across locales.
 - Preserve unsaved imported DBML modules in SQL exports and preserve SQLite `AUTOINCREMENT` during import.
 - Protect diagram undo from save-time edits and recover parser requests after synchronous worker failures.
 - Keep raster exports within canvas limits, disable edits when the entry DBML file is deleted, and refresh diagnostics when imported modules change.

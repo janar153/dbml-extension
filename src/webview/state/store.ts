@@ -7,7 +7,7 @@ import type { AppSettings, ColumnDiffEntry, ColumnRef, EdgeLayout, EdgeSide, Git
 import { defaultSettings, hasAutoShape, isEdgeSide } from '../../shared/types';
 import type { ExporterMeta } from '../../shared/exporters/types';
 import type { ArrangeCommand, EditCommand, EdgeStyleCommand, MoveCommand, SchemaEditCommand, WaypointCommand } from './history';
-import { isEdgeKey } from '../render/edgeKey';
+import { edgeKeyedRefs, isEdgeKey, reverseEdgeKey, reverseEdgeLayout } from '../render/edgeKey';
 import { densityMetrics, type DensityMetrics } from '../layout/density';
 import { effectiveEdgeLayout } from '../layout/edgeSides';
 import { recordPositionsDelta } from './positionsDelta';
@@ -162,8 +162,8 @@ export interface AppState {
 }
 
 export interface AppActions {
-  setSchema(schema: Schema, parseError: ParseError | null): void;
-  setLayout(layout: Layout): void;
+  setSchema(schema: Schema, parseError: ParseError | null): boolean;
+  setLayout(layout: Layout): boolean;
   setArchitecturePositions(entries: Iterable<[string, { x: number; y: number }]>): void;
   setTablePos(name: QualifiedName, x: number, y: number): void;
   setViewport(vp: Partial<ViewportLayout>): void;
@@ -329,13 +329,48 @@ export function isCanvasReadOnly(s: AppState): boolean {
   return !!s.relationshipFocus || s.importPreview || s.mergeConflicts !== null || s.gitView !== null;
 }
 
+function migrateReversedRefLayouts(
+  schema: Schema,
+  hiddenTables: ReadonlySet<QualifiedName>,
+  groups: Readonly<Record<string, GroupLayout | undefined>>,
+  layouts: ReadonlyMap<string, EdgeLayout>,
+): Map<string, EdgeLayout> | null {
+  const tables = new Map(schema.tables.map((table) => [table.name, table]));
+  const visibleEndpoint = (name: QualifiedName): QualifiedName | null => {
+    const table = tables.get(name);
+    if (!table || hiddenTables.has(name)) return null;
+    const group = table.groupName ? groups[table.groupName] : undefined;
+    if (group?.hidden) return null;
+    return group?.collapsed && table.groupName ? `__group__:${table.groupName}` : name;
+  };
+  const activeKeys = new Set([
+    ...edgeKeyedRefs(schema.refs, (name) => name).refs.map((ref) => ref.id),
+    ...edgeKeyedRefs(schema.refs, visibleEndpoint).refs.map((ref) => ref.id),
+  ]);
+  let next: Map<string, EdgeLayout> | null = null;
+  for (const id of activeKeys) {
+    if (layouts.has(id)) continue;
+    const oldId = reverseEdgeKey(id);
+    const old = oldId && !activeKeys.has(oldId) ? layouts.get(oldId) : undefined;
+    if (!old || !oldId) continue;
+    next ??= new Map(layouts);
+    next.set(id, reverseEdgeLayout(old));
+    next.delete(oldId);
+  }
+  return next;
+}
+
 export const store = createStore<AppState & AppActions>((set, get) => ({
   ...initial,
   setSchema(schema, parseError) {
+    let migratedEdgeLayout = false;
     set((s) => {
       const newNames = new Set([...schema.tables.map((t) => t.name), ...architectureKeys(schema.architecture)]);
       const sameTableSet = sameNames(newNames, [...s.schema.tables.map((t) => t.name), ...architectureKeys(s.schema.architecture)]);
       const patch: Partial<AppState> = { schema, parseError, ready: true, schemaEchoes: NO_ECHOES };
+      // Refs may be rewritten inline/standalone with the opposite orientation.
+      const migrated = migrateReversedRefLayouts(schema, s.hiddenTables, s.groups, s.edgeLayouts);
+      if (migrated) { patch.edgeLayouts = migrated; migratedEdgeLayout = true; }
       if (s.relationshipFocus && !newNames.has(s.relationshipFocus.table)) {
         patch.relationshipFocus = null;
         patch.viewport = s.relationshipFocus.previous;
@@ -353,6 +388,7 @@ export const store = createStore<AppState & AppActions>((set, get) => ({
       }
       return patch;
     });
+    return migratedEdgeLayout;
   },
   setLayout(layout) {
     const positions = new Map<QualifiedName, { x: number; y: number }>();
@@ -386,11 +422,12 @@ export const store = createStore<AppState & AppActions>((set, get) => ({
         edgeLayouts.set(id, e);
       }
     }
+    const migrated = migrateReversedRefLayouts(get().schema, hiddenTables, layout.groups, edgeLayouts);
     set((s) => ({
       positions,
       hiddenTables,
       tableColors,
-      edgeLayouts,
+      edgeLayouts: migrated ?? edgeLayouts,
       groups: { ...layout.groups },
       labelLayouts: { ...layout.labels },
       viewport: s.cameraAdopted ? s.viewport : { ...layout.viewport },
@@ -398,6 +435,7 @@ export const store = createStore<AppState & AppActions>((set, get) => ({
       past: [],
       future: [],
     }));
+    return migrated !== null;
   },
   setArchitecturePositions(entries) {
     set((s) => isCanvasReadOnly(s) ? s : architecturePositionsPatch(s, entries));

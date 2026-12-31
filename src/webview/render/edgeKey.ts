@@ -1,4 +1,4 @@
-import { DEP_EDGE_KEY_PREFIX, type Dep, type DepEndpoint, type QualifiedName, type Ref } from '../../shared/types';
+import { DEP_EDGE_KEY_PREFIX, type Dep, type DepEndpoint, type EdgeLayout, type QualifiedName, type Ref } from '../../shared/types';
 
 /**
  * Key of an edge's persisted EdgeLayout (spec 03 `edges`). Built from the endpoints AFTER the
@@ -12,6 +12,30 @@ export function edgeKey(
   tgtCols: readonly string[],
 ): string {
   return `${src}::${srcCols.join(',')}|${tgt}::${tgtCols.join(',')}`;
+}
+
+/** Old sidecars keep endpoint order; migrate a reversed ref while preserving its route orientation. */
+export function reverseEdgeKey(id: string): string | null {
+  const separator = id.indexOf('|');
+  return separator < 0 ? null : `${id.slice(separator + 1)}|${id.slice(0, separator)}`;
+}
+
+export function reverseEdgeLayout(layout: EdgeLayout): EdgeLayout {
+  const reversed: EdgeLayout = { ...layout };
+  if (layout.waypoints) reversed.waypoints = [...layout.waypoints].reverse();
+  if (layout.sourceSide !== undefined || layout.targetSide !== undefined) {
+    delete reversed.sourceSide;
+    delete reversed.targetSide;
+    if (layout.targetSide !== undefined) reversed.sourceSide = layout.targetSide;
+    if (layout.sourceSide !== undefined) reversed.targetSide = layout.sourceSide;
+  }
+  if (layout.sourcePort !== undefined || layout.targetPort !== undefined) {
+    delete reversed.sourcePort;
+    delete reversed.targetPort;
+    if (layout.targetPort !== undefined) reversed.sourcePort = layout.targetPort;
+    if (layout.sourcePort !== undefined) reversed.targetPort = layout.sourcePort;
+  }
+  return reversed;
 }
 
 /** Edge ordering and resets once persisted entries under `Ref.id`; a real edge key always has `::`. */

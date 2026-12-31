@@ -11,16 +11,16 @@ export function handleHostMessage(msg: HostToWebview): void {
   const state = store.getState();
   switch (msg.type) {
     case 'schema:update':
-      state.setSchema(msg.payload.schema, msg.payload.parseError);
+      if (state.setSchema(msg.payload.schema, msg.payload.parseError)) schedulePersist();
       return;
     case 'layout:loaded':
-      state.setLayout(msg.payload);
+      if (state.setLayout(msg.payload)) schedulePersist();
       return;
     case 'layout:external-change':
       // Disk changed (also: a reload deferred by an overlay, applied at its exit): undo history
       // recorded against the old layout no longer applies, stashed or not (spec 11).
       state.dropHistoryStash();
-      state.setLayout(msg.payload);
+      if (state.setLayout(msg.payload)) schedulePersist();
       return;
     case 'theme:change':
       state.setTheme(msg.payload.kind);
@@ -76,6 +76,7 @@ export function handleHostMessage(msg: HostToWebview): void {
       return;
     case 'merge:done':
       state.endMerge();
+      schedulePersist();
       return;
     case 'git:status':
       state.setGitStatus(msg.payload);
@@ -104,6 +105,7 @@ export function handleHostMessage(msg: HostToWebview): void {
     case 'git:diff:exit':
       // The host posts this after the working schema/layout, so read-only ends with them on screen.
       state.exitGitView();
+      schedulePersist();
       return;
     case 'git:diff:enter':
       if (store.getState().gitView?.kind === 'timeTravel') return;

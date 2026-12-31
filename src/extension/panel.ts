@@ -8,7 +8,7 @@ import type { ExportCommandPayload } from '../shared/exporters/types';
 import type { AutoArrangeMode, FlatSettingsPatch, HostToWebview, Layout, ParseError, QualifiedName, Ref, Schema, ViewportCommand, ViewportLayout, WebviewToHost } from '../shared/types';
 import { locateTableAsync, parseAsync, parseRequest } from './parseService';
 import { basename, dirname } from 'node:path';
-import { emptyLayout, LayoutConflictError, LayoutParseError, mergeLayout, migrateInlineLabelLayout, parseLayout, readLayout, readSidecarText, serializeSharedLayout, sidecarUri, writeSharedLayout } from './layoutStore';
+import { emptyLayout, LayoutConflictError, LayoutParseError, mergeLayout, migrateInlineLabelLayout, parseLayout, readLayout, readSidecarText, serializeSharedLayout, sidecarUri, updateSharedLayout, writeSharedLayout } from './layoutStore';
 import { applyViewState, emptyViewState, extractViewState, mergeViewStateChange, readViewState, sameViewState, writeViewState, type ViewState } from './viewStateStore';
 import { applyDecisions, countKeys, detectSidecarConflict, toSerializableConflicts } from './mergeResolver';
 import { diffSchemas } from './schemaDiff';
@@ -1306,12 +1306,12 @@ export class DiagramPanel {
         } else if (sharedSerialized !== this.diskSharedSerialized) {
           // The watcher can lag a `git merge`/`pull` past our debounce: writing now would rename over
           // its result (conflict markers included), and the reload would then take it for our echo.
-          if ((await readSidecarText(this.dbmlUri)) !== this.diskSidecarText) {
-            this.scheduleExternalReload(true);
-          } else {
-            await this.writeShared(layout);
-            sharedChanged = true;
-          }
+          const updated = await updateSharedLayout(this.dbmlUri, this.diskSidecarText, layout);
+          this.currentLayout = applyViewState(updated.layout, extractViewState(this.currentLayout));
+          this.diskSidecarText = updated.text;
+          this.diskSharedSerialized = updated.text;
+          this.sidecarCorrupt = false;
+          sharedChanged = true;
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

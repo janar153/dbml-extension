@@ -8,12 +8,12 @@ vi.mock('./layoutStore', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./layoutStore')>();
   return {
     ...actual,
-    writeSharedLayout: async (...args: Parameters<typeof actual.writeSharedLayout>) => {
+    updateSharedLayout: async (...args: Parameters<typeof actual.updateSharedLayout>) => {
       if (gate.hold) {
         gate.started = true;
         await new Promise<void>((resolve) => { gate.release = resolve; });
       }
-      return actual.writeSharedLayout(...args);
+      return actual.updateSharedLayout(...args);
     },
   };
 });

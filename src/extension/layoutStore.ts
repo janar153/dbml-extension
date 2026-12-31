@@ -1,8 +1,10 @@
 import * as vscode from 'vscode';
+import { mkdir, readFile, rename as renameFile, rm, stat, writeFile } from 'node:fs/promises';
 import { DEFAULT_LABEL_FONT, DEFAULT_LABEL_SIZE, PROJECT_BLOCK_KEY, isLabelCoordinate, isLabelFont, isLabelLayoutKey, isLabelSize, noteLayoutKey, type DiagramLabel, type LabelLayout } from '../shared/diagramLabels';
 import type { EdgeLayout, Layout, GroupLayout, TableLayout, Waypoint } from '../shared/types';
 import { EDGE_ROUTING_VERSION, hasAutoShape, isEdgeSide, resolveEdgeRouting } from '../shared/types';
 import { cmpCodeUnit } from '../shared/compare';
+import { isDeepStrictEqual } from 'node:util';
 
 export function sidecarUri(dbmlUri: vscode.Uri): vscode.Uri {
   return dbmlUri.with({ path: dbmlUri.path + '.layout.json' });
@@ -128,6 +130,72 @@ export async function writeSharedLayout(dbmlUri: vscode.Uri, layout: Layout): Pr
   await vscode.workspace.fs.writeFile(tmpUri, bytes);
   await vscode.workspace.fs.rename(tmpUri, layoutUri, { overwrite: true });
   return serialized;
+}
+
+/** Merge a window's edits onto the latest sidecar while holding a cross-process file lock. */
+export async function updateSharedLayout(dbmlUri: vscode.Uri, baselineText: string | null, layout: Layout): Promise<{ layout: Layout; text: string }> {
+  const uri = sidecarUri(dbmlUri);
+  const lockPath = `${uri.fsPath}.lock`;
+  const ownerPath = `${lockPath}/owner`;
+  const started = Date.now();
+  let ownsLock = false;
+  while (!ownsLock) {
+    try {
+      await mkdir(lockPath);
+      try { await writeFile(ownerPath, String(process.pid)); } catch (err) { await rm(lockPath, { recursive: true, force: true }); throw err; }
+      ownsLock = true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      try {
+        const owner = Number(await readFile(ownerPath, 'utf8'));
+        if (Number.isInteger(owner) && owner > 0) {
+          try { process.kill(owner, 0); } catch (probe) {
+            if ((probe as NodeJS.ErrnoException).code === 'ESRCH') {
+              const stalePath = `${lockPath}.stale.${process.pid}.${Date.now()}`;
+              try { await renameFile(lockPath, stalePath); await rm(stalePath, { recursive: true, force: true }); } catch { /* another waiter recovered it */ }
+            }
+          }
+        }
+      } catch {
+        try {
+          if (Date.now() - (await stat(lockPath)).mtimeMs > 5_000) {
+            const stalePath = `${lockPath}.stale.${process.pid}.${Date.now()}`;
+            try { await renameFile(lockPath, stalePath); await rm(stalePath, { recursive: true, force: true }); } catch { /* another waiter recovered it */ }
+          }
+        } catch { /* owner file is still being created */ }
+      }
+      if (Date.now() - started > 30_000) throw new Error('Timed out waiting to save the shared layout');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  try {
+    const latestText = await readSidecarText(dbmlUri);
+    const latest = latestText === null ? emptyLayout() : parseLayoutStrict(latestText);
+    const baseline = baselineText === null ? emptyLayout() : parseLayoutStrict(baselineText);
+    const merged = mergeSharedChanges(baseline, layout, latest);
+    const text = await writeSharedLayout(dbmlUri, merged);
+    return { layout: merged, text };
+  } finally {
+    await rm(lockPath, { recursive: true, force: true });
+  }
+}
+
+function mergeSharedChanges(base: Layout, local: Layout, latest: Layout): Layout {
+  const merged: Layout = { ...latest, tables: mergeMap(base.tables, local.tables, latest.tables), groups: mergeMap(base.groups, local.groups, latest.groups), edges: mergeMap(base.edges ?? {}, local.edges ?? {}, latest.edges ?? {}) };
+  if (!isDeepStrictEqual(base.labels ?? {}, local.labels ?? {})) merged.labels = mergeMap(base.labels ?? {}, local.labels ?? {}, latest.labels ?? {});
+  if (base.edgeRouting !== local.edgeRouting) merged.edgeRouting = local.edgeRouting;
+  return merged;
+}
+
+function mergeMap<T>(base: Record<string, T>, local: Record<string, T>, latest: Record<string, T>): Record<string, T> {
+  const merged = { ...latest };
+  for (const key of new Set([...Object.keys(base), ...Object.keys(local)])) {
+    if (isDeepStrictEqual(base[key], local[key])) continue;
+    if (Object.hasOwn(local, key)) merged[key] = local[key]!;
+    else delete merged[key];
+  }
+  return merged;
 }
 
 export function parseLayout(text: string): Layout {

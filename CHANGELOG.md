@@ -18,6 +18,7 @@
 - Preserve DBML default kinds in TypeORM exports, including SQL expressions, nulls, and quoted string values.
 - Open diagrams for the DBML file selected in the Explorer, independent of the active editor.
 - Place TypeORM one-to-one `@JoinColumn` on the structurally identified FK-holding entity.
+- Preserve DBML literal and SQL-expression defaults on TypeORM primary columns.
 - Preserve unsaved imported DBML modules in SQL exports and preserve SQLite `AUTOINCREMENT` during import.
 - Protect diagram undo from save-time edits and recover parser requests after synchronous worker failures.
 - Keep raster exports within canvas limits, disable edits when the entry DBML file is deleted, and refresh diagnostics when imported modules change.

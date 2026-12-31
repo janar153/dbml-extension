@@ -9,9 +9,9 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 | Priority | Open | Fixed |
 | --- | ---: | ---: |
 | Must fix | 1 | 7 |
-| Should fix | 1 | 3 |
+| Should fix | 0 | 4 |
 | Nice to have | 1 | 0 |
-| Total | 3 | 10 |
+| Total | 2 | 11 |
 
 ## Must fix
 
@@ -116,7 +116,7 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 - **Fix:** Subscribe to `dbmlWatcher.onDidDelete(onDbmlFs)` and test removing the file from disk while keeping the panel open. Disable edits until the entry returns.
 - **If we skip it:** The old schema can remain visible and layout actions can target a file that no longer exists.
 
-### 12. [ ] Diagnostics for imported modules stay stale until the entry is edited
+### 12. [x] Diagnostics for imported modules stay stale until the entry is edited
 
 **Source-traced · missing test** — `src/extension/diagnostics.ts:8-39`; `src/extension/liveProject.ts:5-15`; `src/extension/panel.ts:1308-1337`.
 

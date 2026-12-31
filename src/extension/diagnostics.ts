@@ -5,6 +5,9 @@ import { parseRequest } from './parseService';
 export function registerDiagnostics(context: vscode.ExtensionContext): void {
   const collection = vscode.languages.createDiagnosticCollection('dbml');
   const pending = new Map<string, NodeJS.Timeout>();
+  const scheduleOpenEntries = () => vscode.workspace.textDocuments
+    .filter((document) => document.languageId === 'dbml')
+    .forEach(schedule);
   const schedule = (doc: vscode.TextDocument) => {
     if (doc.languageId !== 'dbml' || !['file', 'untitled'].includes(doc.uri.scheme)) return;
     const key = doc.uri.toString();
@@ -28,11 +31,15 @@ export function registerDiagnostics(context: vscode.ExtensionContext): void {
   };
   context.subscriptions.push(collection,
     vscode.workspace.onDidOpenTextDocument(schedule),
-    vscode.workspace.onDidChangeTextDocument(({ document }) => schedule(document)),
+    vscode.workspace.onDidChangeTextDocument(({ document }) => {
+      schedule(document);
+      scheduleOpenEntries();
+    }),
     vscode.workspace.onDidCloseTextDocument(({ uri }) => {
       clearTimeout(pending.get(uri.toString()));
       pending.delete(uri.toString());
       collection.delete(uri);
+      scheduleOpenEntries();
     }),
     { dispose() { pending.forEach(clearTimeout); pending.clear(); } },
   );

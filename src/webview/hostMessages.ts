@@ -106,6 +106,7 @@ export function handleHostMessage(msg: HostToWebview): void {
       state.exitGitView();
       return;
     case 'git:diff:enter':
+      if (store.getState().gitView?.kind === 'timeTravel') return;
       // Keep the current (working) schema on screen; overlay the diff and enter read-only.
       state.enterDiff(msg.payload.baseLabel, msg.payload.headLabel, msg.payload.diff);
       return;

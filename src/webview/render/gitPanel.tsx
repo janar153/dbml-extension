@@ -347,9 +347,10 @@ function NoRepoNotice() {
 
 function DiffPane({ status }: { status: GitStatusSummary }) {
   const merging = useAppStore((s) => s.mergeConflicts != null);
+  const timeTravel = useAppStore((s) => s.gitView?.kind === 'timeTravel');
 
   const showDiff = () => {
-    if (merging) return;
+    if (merging || timeTravel) return;
     store.getState().setGitPanelOpen(false);
     postToHost({ type: 'git:diff:enter' });
   };
@@ -357,8 +358,8 @@ function DiffPane({ status }: { status: GitStatusSummary }) {
   return (
     <section class="ddd-settings__panel" role="tabpanel">
       <PanelHead icon={<IconDiff size={14} />} title="Diff" />
-      {merging ? (
-        <p class="ddd-git-empty">Resolve the active merge before viewing a diff.</p>
+      {merging || timeTravel ? (
+        <p class="ddd-git-empty">{merging ? 'Resolve the active merge before viewing a diff.' : 'Exit the earlier revision before viewing a diff.'}</p>
       ) : (
         <>
           <p class="ddd-git-empty">

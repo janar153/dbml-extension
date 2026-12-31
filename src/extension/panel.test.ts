@@ -117,6 +117,10 @@ describe('sidecar watcher echo guard (F01)', () => {
     h.mark();
     await fake.fireFsEvent('change', h.sidecar);
     await vi.waitFor(() => expect(tablesOf(h.since('layout:external-change').at(-1))['public.a']?.x).toBe(100));
+
+    await h.web.receive({ type: 'layout:persist', payload: { ...(loaded.payload as Layout), tables: { 'public.a': { x: 100, y: 0 }, 'public.b': { x: 450, y: 0 } } } });
+    await vi.waitFor(() => expect(h.readSidecar()).toContain('"x": 450'));
+    expect(h.readSidecar()).toContain('"x": 100');
   });
 
   it('still ignores the event its own write triggers', async () => {

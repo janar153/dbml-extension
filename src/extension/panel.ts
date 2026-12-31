@@ -1452,7 +1452,6 @@ export class DiagramPanel {
     const text = await readSidecarText(this.dbmlUri);
     if (superseded()) return this.supersedeReload(sidecarTouched);
 
-    this.diskSidecarText = text;
     if (text === previousText) return; // our own write's echo, or no net change
     // The webview is about to show the external layout; a queued write of the old one would
     // overwrite what just arrived on disk.

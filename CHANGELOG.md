@@ -15,6 +15,7 @@
 - Keep edge ordering and resets keyed consistently with rendered edges, and discard legacy parser-ID sidecar entries.
 - Preserve cross-schema TableGroup membership and FK routing when a group is collapsed.
 - Keep edge bounds and collapsed-group placement aligned with the rows rendered in PK/FK-only view.
+- Preserve DBML default kinds in TypeORM exports, including SQL expressions, nulls, and quoted string values.
 - Preserve unsaved imported DBML modules in SQL exports and preserve SQLite `AUTOINCREMENT` during import.
 - Protect diagram undo from save-time edits and recover parser requests after synchronous worker failures.
 - Keep raster exports within canvas limits, disable edits when the entry DBML file is deleted, and refresh diagnostics when imported modules change.

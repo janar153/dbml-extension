@@ -8,10 +8,10 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 
 | Priority | Open | Fixed |
 | --- | ---: | ---: |
-| Must fix | 1 | 7 |
+| Must fix | 0 | 8 |
 | Should fix | 0 | 4 |
 | Nice to have | 0 | 1 |
-| Total | 1 | 12 |
+| Total | 0 | 13 |
 
 ## Must fix
 
@@ -51,7 +51,7 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 - **Fix:** Treat only `FileNotFound` as missing. Propagate other read failures, retain the previous layout, and block writes until a successful read. Test a read error with a writable destination.
 - **If we skip it:** A transient filesystem or permissions problem can replace a valid layout with an incomplete one.
 
-### 5. [ ] SQL export ignores the unsaved imported modules shown in the diagram
+### 5. [x] SQL export ignores the unsaved imported modules shown in the diagram
 
 **Reproduced at the SQL generator · wrong output** — `src/extension/panel.ts:473-498,632-649,665-672`; `src/extension/liveProject.ts:5-15`; `src/extension/exporters/sql.ts:12-16`.
 

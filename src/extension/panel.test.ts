@@ -9,6 +9,7 @@ vi.mock('vscode', () => import('./testing/vscodeFake'));
 
 import { fake, Uri, type FakeWebviewPanel } from './testing/vscodeFake';
 import { DiagramPanel } from './panel';
+import * as parseService from './parseService';
 import type { Layout } from '../shared/types';
 
 /** Drives a real DiagramPanel (real fs, real parser) through the fake vscode surface. */
@@ -74,6 +75,38 @@ beforeEach(() => fake.reset());
 afterEach(() => {
   DiagramPanel.disposeAll();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+it('reuses unchanged imported schemas on reveal and reparses when an imported module changes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dddbml-hydrate-cache-'));
+  dirs.push(dir);
+  const entry = join(dir, 'd.dbml');
+  const module = join(dir, 'shared.dbml');
+  writeFileSync(entry, "use * from './shared'\nTable local { id int }\n");
+  writeFileSync(module, 'Table first_import { id int }\n');
+  const parse = vi.spyOn(parseService, 'parseRequest');
+  const h = await open({ reuseDir: dir });
+  expect(parse).toHaveBeenCalledTimes(1);
+
+  h.mark();
+  await h.web.setVisible(false);
+  await h.web.setVisible(true);
+  await h.web.receive({ type: 'ready' });
+  await vi.waitFor(() => expect(h.since('exporters:list')).toHaveLength(1));
+  expect(parse).toHaveBeenCalledTimes(1);
+
+  writeFileSync(module, 'Table second_import { id int }\n');
+  h.mark();
+  await h.web.setVisible(false);
+  await h.web.setVisible(true);
+  await h.web.receive({ type: 'ready' });
+  await vi.waitFor(() => expect(h.since('exporters:list')).toHaveLength(1));
+  expect(parse).toHaveBeenCalledTimes(2);
+  expect(h.since('schema:update').at(-1)?.payload).toMatchObject({
+    parseError: null,
+    schema: { tables: expect.arrayContaining([expect.objectContaining({ name: 'public.second_import' })]) },
+  });
+  parse.mockRestore();
 });
 
 it('renders a newly created module and reloads when that dependency changes', async () => {

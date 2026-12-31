@@ -26,21 +26,21 @@ Audited revision: `b48fd67` on `chore/update-dependencies`. The scan reviewed th
 - **Fix:** Implemented in `src/extension/panel.ts`; covered by a panel test with a live relation and an orphan edge entry.
 - **If we skip it:** —
 
-### [ ] 3. Reopening a large diagram reparses unchanged DBML
+### [x] 3. Reopening a large diagram reparses unchanged DBML
 
 **Source-traced · user-visible delay** — `src/extension/panel.ts:605-620`; `src/extension/parseService.ts:19-23`; `src/extension/parseClient.ts:90-99,135-160`.
 
 - **What this is:** Hiding a webview destroys it, and showing it again runs `hydrate()` to rebuild the diagram.
-- **Problem:** `hydrate()` always calls `sendSchema()`, which submits a parse even if the entry file and imported modules are unchanged. The parser runs in a worker, so this does not block the extension host, but a large diagram still waits for the repeated parse and schema transfer. The earlier 5,000-table probe measured about a second for this work.
-- **Fix:** Reuse the last successful parse only when the entry source and all imported module contents still match. If those inputs cannot be checked cheaply, retain the current parse behavior rather than caching stale schema. Add a large-diagram test that verifies an unchanged reveal reuses the parse while a module edit invalidates it.
-- **If we skip it:** Switching back to a large background diagram repeats avoidable work and delays its display.
+- **Problem:** Resolved. Reveals reuse the last successful schema when the entry source and every imported module content match; changed or missing inputs trigger a fresh worker parse.
+- **Fix:** The parser now returns the exact imported source snapshot used for the schema, and hydration validates it before reuse. Tests verify unchanged reveal reuse and imported-module invalidation.
+- **If we skip it:** —
 
 ## Verification and coverage
 
-- Cross-checked existing audit statuses against current implementation. F95's source and regression test are present; the earlier audit now marks it fixed. The previous probe about unchanged-file reparsing remains open, with its obsolete “synchronous extension-host block” claim corrected here.
+- Cross-checked existing audit statuses against current implementation. F95's source and regression test are present; the earlier audit marks it fixed. The unchanged-file reparsing probe is now closed by this finding and its regression test.
 - The cross-window fix has a concurrent two-writer filesystem regression test. It uses the repository's VS Code filesystem fake, so it does not start two real VS Code extension hosts.
-- The current `Prune Orphans` implementation also leaves existing edge records untouched; its current tests do not cover that case.
+- `Prune Orphans` now removes stale edge records, covered by the panel regression test above.
 
-**Verdict:** Cross-window sidecar writes and orphan edge pruning are fixed. Avoid reparsing unchanged large diagrams next.
+**Verdict:** All three findings are fixed: cross-window sidecar writes, orphan edge pruning, and unchanged large-diagram reparsing on reveal.
 
 **Not checked:** Exhaustive line-by-line review of every source file, real VS Code behavior across two running extension hosts, manual rendering and accessibility checks, and performance measurements on the current revision. Earlier audit reports contain additional historical verification and open follow-ups.

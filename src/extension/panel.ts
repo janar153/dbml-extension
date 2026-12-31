@@ -45,7 +45,7 @@ const IMAGE_SAVE_FILTERS = {
 /** The git overlay on screen; time travel keeps its payload so a reloaded webview gets it back. */
 type GitOverlay = { kind: 'timeTravel'; enter: TimeTravelPayload; dbmlSource: string } | { kind: 'diff' };
 /** `abortIf` is checked after the async parse, right before posting (F21 overlay-entry race). */
-type SchemaSendOptions = { skipIfUnchanged?: boolean; abortIf?: () => boolean };
+type SchemaSendOptions = { skipIfUnchanged?: boolean; reuseCached?: boolean; abortIf?: () => boolean };
 
 export class DiagramPanel {
   private static panels = new Map<string, DiagramPanel>();
@@ -95,6 +95,7 @@ export class DiagramPanel {
   private lastValidSchema: Schema = { tables: [], refs: [], groups: [] };
   private lastValidDbmlSource?: string;
   private lastValidDbmlProject?: DbmlProject;
+  private lastValidDependencySources?: Record<string, string | null>;
   /** Whether the latest read of the .dbml parsed; lastValidSchema may be stale (or the empty
    *  sentinel) when it did not. */
   private lastParseOk = false;
@@ -617,7 +618,7 @@ export class DiagramPanel {
     // Send layout first so that when the schema arrives, positions are already in the
     // store and the auto-layout effect skips tables that already have a saved position.
     await this.sendLayout();
-    await this.sendSchema();
+    await this.sendSchema({ reuseCached: true });
     this.maybePostMerge(); // after schema, so the ghost tables can render
     if (overlay && this.gitOverlay) this.post(overlay); // a merge found meanwhile takes over instead
     this.post({ type: 'theme:change', payload: { kind: DiagramPanel.currentThemeKind() } });
@@ -651,12 +652,13 @@ export class DiagramPanel {
       const source = buffer?.getText() ?? new TextDecoder().decode(await vscode.workspace.fs.readFile(this.dbmlUri));
       const channel = `live:${this.dbmlUri.toString()}`;
       const project = liveProject(this.dbmlUri);
-      const result = project
+      const cached = opts.reuseCached ? await this.reusableSchema(source, project) : null;
+      const result = cached ?? (project
         ? (await parseRequest({ op: 'parse', source, project }, channel)) ?? null
-        : await parseAsync(source, channel);
-      const hydrated = result?.schema && diagramImageFiles(result.schema).length
+        : await parseAsync(source, channel));
+      const hydrated = cached?.schema ?? (result?.schema && diagramImageFiles(result.schema).length
         ? await loadDiagramImages(this.dbmlUri, result.schema)
-        : result?.schema;
+        : result?.schema);
       // A newer save superseded this parse; it posts the fresher schema, and callers that order
       // messages after "schema posted" (hydrate, overlay exits) must still wait for it.
       if (result === null || sendId !== this.schemaSendId) {
@@ -677,6 +679,7 @@ export class DiagramPanel {
         this.lastValidSchema = hydrated ?? result.schema;
         this.lastValidDbmlSource = source;
         this.lastValidDbmlProject = project;
+        this.lastValidDependencySources = result.dependencySources ?? {};
         this.lastParseOk = true;
         payload = { schema: this.lastValidSchema, parseError: null };
       }
@@ -696,6 +699,25 @@ export class DiagramPanel {
     this.lastPostedSchema = serialized;
     this.schemaPosts++;
     this.post({ type: 'schema:update', payload });
+  }
+
+  private async reusableSchema(source: string, project: DbmlProject | undefined): Promise<NonNullable<Awaited<ReturnType<typeof parseAsync>>> | null> {
+    if (!this.lastParseOk || this.lastValidDbmlSource !== source || !!project !== !!this.lastValidDbmlProject || project?.root !== this.lastValidDbmlProject?.root) return null;
+    const dependencySources = this.lastValidDependencySources ?? {};
+    for (const [path, expected] of Object.entries(dependencySources)) {
+      let actual: string | null;
+      if (project?.buffers?.has(path)) actual = project.buffers.get(path)!;
+      else {
+        try { actual = new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(path))); }
+        catch (err) {
+          const code = (err as { code?: string } | null)?.code;
+          if (code !== 'FileNotFound' && code !== 'ENOENT') return null;
+          actual = null;
+        }
+      }
+      if (actual !== expected) return null;
+    }
+    return { schema: this.lastValidSchema, error: null, dependencies: Object.keys(dependencySources), dependencySources };
   }
 
   private scheduleGitStatus(): void {

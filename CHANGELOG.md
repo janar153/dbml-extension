@@ -6,6 +6,7 @@
 
 ### Fixes and maintenance
 
+- Mark label truncation safe for emoji after verifying the PNG and clipboard export regression test.
 - Close the remaining layout and Git audit findings for disconnected-schema packing, merge ghost culling, literal watcher filenames, legacy view-state migration, and git virtual editors.
 - Restore the working schema before a layout merge replaces time travel, and skip external reload work while a diagram panel is hidden.
 - Keep Git overlays stable during external reloads, block edits across read-only canvas gestures, preserve diff navigation and ghosts, and fix keyboard, scrolling, zoom, and context-menu edge cases.

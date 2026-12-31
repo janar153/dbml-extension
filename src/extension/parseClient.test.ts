@@ -93,6 +93,23 @@ describe('createParseClient', () => {
     expect(await p).toEqual({ ok: false, reason: expect.stringMatching(/exited/) });
   });
 
+  it('releases the queue after synchronous worker startup failure', async () => {
+    const workers: FakeWorker[] = [];
+    let attempts = 0;
+    const client = createParseClient(() => {
+      if (attempts++ === 0) throw new Error('startup failed');
+      const worker = new FakeWorker();
+      workers.push(worker);
+      return worker;
+    });
+    const first = client.parse('first');
+    expect((await first)?.error?.message).toMatch(/startup failed/);
+    const second = client.parse('second');
+    expect(workers).toHaveLength(1);
+    workers[0]!.reply();
+    expect((await second)?.error).toBeNull();
+  });
+
   it('dispose terminates the worker and releases waiting callers', async () => {
     const { client, workers } = setup();
     const p1 = client.parse('a');

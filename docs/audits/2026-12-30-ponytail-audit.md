@@ -8,10 +8,10 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 
 | Priority | Open | Fixed |
 | --- | ---: | ---: |
-| Must fix | 2 | 6 |
+| Must fix | 1 | 7 |
 | Should fix | 3 | 1 |
 | Nice to have | 1 | 0 |
-| Total | 6 | 7 |
+| Total | 5 | 8 |
 
 ## Must fix
 
@@ -78,7 +78,7 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 - **Fix:** Read the original table DDL from `sqlite_schema` to detect the actual AUTOINCREMENT keyword and mark the corresponding column `[increment]`, or warn explicitly if it cannot be preserved. Test import and re-export of an AUTOINCREMENT table.
 - **If we skip it:** A migrated database can reuse identifiers that its original schema guaranteed would not be reused.
 
-### 8. [ ] A synchronous worker startup error permanently blocks parsing
+### 8. [x] A synchronous worker startup error permanently blocks parsing
 
 **Reproduced · availability** — `src/extension/parseClient.ts:106-137,140-148`; `src/extension/parseService.ts:7-12`.
 

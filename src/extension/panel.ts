@@ -263,23 +263,23 @@ export class DiagramPanel {
       return;
     }
     const preview = this.computePrune();
-    if (preview.removedTables === 0 && preview.removedGroups === 0 && preview.removedLabels === 0) {
+    if (preview.removedTables === 0 && preview.removedGroups === 0 && preview.removedEdges === 0 && preview.removedLabels === 0) {
       void vscode.window.showInformationMessage('DBML Extension: no orphan layout entries to prune.');
       return;
     }
     const answer = await vscode.window.showWarningMessage(
-      `DBML Extension: remove ${preview.removedTables} orphan table(s), ${preview.removedGroups} orphan group(s), and ${preview.removedLabels} orphan label(s) from the layout file? This cannot be undone.`,
+      `DBML Extension: remove ${preview.removedTables} orphan table(s), ${preview.removedGroups} orphan group(s), ${preview.removedEdges} orphan edge(s), and ${preview.removedLabels} orphan label(s) from the layout file? This cannot be undone.`,
       { modal: true },
       'Prune',
     );
     if (answer !== 'Prune' || this.refuseWhileReadOnly('Prune orphans')) return;
     // Recomputed: the layout may have changed while the modal was open.
-    const { tables: nextTables, groups: nextGroups, labels, removedTables, removedGroups, removedLabels } = this.computePrune();
-    this.currentLayout = { ...this.currentLayout, tables: nextTables, groups: nextGroups, labels };
+    const { tables: nextTables, groups: nextGroups, edges, labels, removedTables, removedGroups, removedEdges, removedLabels } = this.computePrune();
+    this.currentLayout = { ...this.currentLayout, tables: nextTables, groups: nextGroups, edges, labels };
     this.cancelPendingPersist();
     await this.flushPersist(this.currentLayout);
     this.post({ type: 'layout:loaded', payload: this.currentLayout });
-    void vscode.window.showInformationMessage(`DBML Extension: pruned ${removedTables} orphan table(s), ${removedGroups} orphan group(s), and ${removedLabels} orphan label(s).`);
+    void vscode.window.showInformationMessage(`DBML Extension: pruned ${removedTables} orphan table(s), ${removedGroups} orphan group(s), ${removedEdges} orphan edge(s), and ${removedLabels} orphan label(s).`);
   }
 
   /** Host half of the read-only gate: the webview's own gate does not survive a reload, a timer set
@@ -301,8 +301,8 @@ export class DiagramPanel {
   }
 
   private computePrune(): {
-    tables: Layout['tables']; groups: Layout['groups']; labels: Layout['labels'];
-    removedTables: number; removedGroups: number; removedLabels: number;
+    tables: Layout['tables']; groups: Layout['groups']; edges: NonNullable<Layout['edges']>; labels: Layout['labels'];
+    removedTables: number; removedGroups: number; removedEdges: number; removedLabels: number;
   } {
     const liveTables = new Set([...this.lastValidSchema.tables.map((t) => t.name), ...architectureKeys(this.lastValidSchema.architecture)]);
     const liveGroups = new Set(this.lastValidSchema.groups.map((g) => g.name));
@@ -314,6 +314,9 @@ export class DiagramPanel {
     for (const [k, v] of Object.entries(this.currentLayout.groups)) {
       if (liveGroups.has(k)) groups[k] = v;
     }
+    const liveEdges = new Set(this.lastValidSchema.refs.map((ref) => ref.id));
+    const currentEdges = this.currentLayout.edges ?? {};
+    const edges = Object.fromEntries(Object.entries(currentEdges).filter(([id]) => liveEdges.has(id)));
     const liveLabels = new Set(this.lastValidSchema.labels?.map((note) => noteLayoutKey(note.name)));
     if (this.lastValidSchema.project || this.lastValidSchema.architecture?.title) {
       liveLabels.add(PROJECT_TITLE_KEY);
@@ -325,10 +328,12 @@ export class DiagramPanel {
     return {
       tables,
       groups,
+      edges,
       labels,
       removedLabels: labelEntries.length - Object.keys(labels).length,
       removedTables: Object.keys(this.currentLayout.tables).length - Object.keys(tables).length,
       removedGroups: Object.keys(this.currentLayout.groups).length - Object.keys(groups).length,
+      removedEdges: Object.keys(currentEdges).length - Object.keys(edges).length,
     };
   }
 

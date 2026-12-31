@@ -17,14 +17,14 @@ Audited revision: `b48fd67` on `chore/update-dependencies`. The scan reviewed th
 
 ## Should fix
 
-### [ ] 2. Prune Orphans leaves stale edge-layout entries behind
+### [x] 2. Prune Orphans leaves stale edge-layout entries behind
 
 **Source-traced · incomplete cleanup** — `src/extension/panel.ts:257-282,303-332`.
 
 - **What this is:** Prune Orphans removes layout records that no longer belong to the current schema.
-- **Problem:** `computePrune()` filters tables, groups, and labels, but carries `currentLayout.edges` through unchanged. Delete a referenced table or relation, then run Prune Orphans: the old edge waypoints, colors, and side choices remain in the sidecar and the command reports no edge count.
-- **Fix:** Keep edge entries whose stable ref IDs still exist in `lastValidSchema.refs`, remove the rest, and include the removed-edge count in the confirmation and completion messages. Add a panel test with one live and one orphan edge entry.
-- **If we skip it:** Prune Orphans does not actually prune all layout data, and obsolete edge records accumulate in the shared file.
+- **Problem:** Resolved. `computePrune()` now filters edge layout by stable ref ID and reports removed edge counts in both prompts.
+- **Fix:** Implemented in `src/extension/panel.ts`; covered by a panel test with a live relation and an orphan edge entry.
+- **If we skip it:** —
 
 ### [ ] 3. Reopening a large diagram reparses unchanged DBML
 
@@ -41,6 +41,6 @@ Audited revision: `b48fd67` on `chore/update-dependencies`. The scan reviewed th
 - The cross-window fix has a concurrent two-writer filesystem regression test. It uses the repository's VS Code filesystem fake, so it does not start two real VS Code extension hosts.
 - The current `Prune Orphans` implementation also leaves existing edge records untouched; its current tests do not cover that case.
 
-**Verdict:** Cross-window sidecar writes are fixed. Complete pruning and avoid reparsing unchanged large diagrams next.
+**Verdict:** Cross-window sidecar writes and orphan edge pruning are fixed. Avoid reparsing unchanged large diagrams next.
 
 **Not checked:** Exhaustive line-by-line review of every source file, real VS Code behavior across two running extension hosts, manual rendering and accessibility checks, and performance measurements on the current revision. Earlier audit reports contain additional historical verification and open follow-ups.

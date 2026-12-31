@@ -12,6 +12,7 @@
 - Keep Git overlays stable during external reloads, block edits across read-only canvas gestures, preserve diff navigation and ghosts, and fix keyboard, scrolling, zoom, and context-menu edge cases.
 - Prevent overlapping shared layout writes from losing the latest diagram changes, and block writes when the sidecar cannot be read safely.
 - Merge concurrent layout edits from separate VS Code windows under a cross-process sidecar lock.
+- Prune orphan edge layout entries alongside tables, groups, and labels.
 - Adopt the sidecar text actually loaded during external reloads so branch reverts cannot be mistaken for write echoes.
 - Re-post pending merge conflicts after a webview reload and keep conflicted sidecars protected from layout writes.
 - Exit merge mode when conflicts are resolved or aborted outside the diagram, and reject stale Apply attempts without staging aborted content.

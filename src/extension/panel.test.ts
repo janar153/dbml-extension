@@ -483,6 +483,20 @@ describe('Prune orphan layout entries (F23)', () => {
     await h.panel.pruneOrphans();
     expect(JSON.parse(h.readSidecar()).tables).toEqual({ 'public.a': { x: 0, y: 0 }, 'public.b': { x: 400, y: 0 } });
   });
+
+  it('keeps live relation layout and prunes orphan edge entries', async () => {
+    const liveRef = 'public.a(id)->public.b(id)';
+    const sidecar = JSON.parse(sidecarText({ 'public.a': { x: 0, y: 0 }, 'public.b': { x: 400, y: 0 } }));
+    sidecar.edges = { [liveRef]: { waypoints: [{ x: 10, y: 20 }] }, 'public.gone(id)->public.b(id)': { color: '#ff0000' } };
+    const h = await open({ dbml: `${DBML}\nRef: b.id > a.id\n`, sidecar: JSON.stringify(sidecar) });
+    fake.nextChoice = 'Prune';
+
+    await h.panel.pruneOrphans();
+
+    expect(JSON.parse(h.readSidecar()).edges).toEqual({ [liveRef]: { waypoints: [{ x: 10, y: 20 }] } });
+    expect(fake.messages.some((m) => m.level === 'warning' && m.text.includes('1 orphan edge'))).toBe(true);
+    expect(fake.messages.some((m) => m.level === 'info' && m.text.includes('1 orphan edge'))).toBe(true);
+  });
 });
 
 it('debounces unsaved edits and retains the last valid preview without saving', async () => {

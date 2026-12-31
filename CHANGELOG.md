@@ -8,6 +8,7 @@
 
 - Prevent overlapping shared layout writes from losing the latest diagram changes, and block writes when the sidecar cannot be read safely.
 - Adopt the sidecar text actually loaded during external reloads so branch reverts cannot be mistaken for write echoes.
+- Re-post pending merge conflicts after a webview reload and keep conflicted sidecars protected from layout writes.
 - Preserve unsaved imported DBML modules in SQL exports and preserve SQLite `AUTOINCREMENT` during import.
 - Protect diagram undo from save-time edits and recover parser requests after synchronous worker failures.
 - Keep raster exports within canvas limits, disable edits when the entry DBML file is deleted, and refresh diagnostics when imported modules change.

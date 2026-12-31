@@ -248,6 +248,16 @@ describe('git panel ops', () => {
     expect((h.since('git:opResult')[0]!.payload as { ok: boolean }).ok).toBe(true);
     expect(h.since('merge:begin')).toHaveLength(1);
     expect(fake.messages.filter((m) => m.level === 'error')).toEqual([]);
+
+    const conflictedSidecar = h.readSidecar();
+    await h.web.setVisible(false);
+    await h.web.setVisible(true);
+    h.mark();
+    await h.web.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(h.since('merge:begin')).toHaveLength(1));
+    await h.web.receive({ type: 'layout:persist', payload: { tables: { 'public.a': { x: 700, y: 0 } } } });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(h.readSidecar()).toBe(conflictedSidecar);
   });
 
   it('refuses View diff while the working .dbml does not parse', async () => {

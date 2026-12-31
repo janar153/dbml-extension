@@ -6,6 +6,7 @@
 
 ### Fixes and maintenance
 
+- Close the remaining layout and Git audit findings for disconnected-schema packing, merge ghost culling, literal watcher filenames, legacy view-state migration, and git virtual editors.
 - Restore the working schema before a layout merge replaces time travel, and skip external reload work while a diagram panel is hidden.
 - Keep Git overlays stable during external reloads, block edits across read-only canvas gestures, preserve diff navigation and ghosts, and fix keyboard, scrolling, zoom, and context-menu edge cases.
 - Prevent overlapping shared layout writes from losing the latest diagram changes, and block writes when the sidecar cannot be read safely.

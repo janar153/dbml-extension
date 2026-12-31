@@ -9,6 +9,7 @@
 - Prevent overlapping shared layout writes from losing the latest diagram changes, and block writes when the sidecar cannot be read safely.
 - Adopt the sidecar text actually loaded during external reloads so branch reverts cannot be mistaken for write echoes.
 - Re-post pending merge conflicts after a webview reload and keep conflicted sidecars protected from layout writes.
+- Exit merge mode when conflicts are resolved or aborted outside the diagram, and reject stale Apply attempts without staging aborted content.
 - Block diff entry during time travel, including late host replies, so past layouts cannot become editable working state.
 - Prevent delayed auto-layout from overwriting table positions loaded during time-travel exits or disk reloads.
 - Keep edge ordering and resets keyed consistently with rendered edges, and discard legacy parser-ID sidecar entries.

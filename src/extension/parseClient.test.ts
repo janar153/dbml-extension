@@ -119,4 +119,14 @@ describe('createParseClient', () => {
     expect(await p1).toBeNull();
     expect(await p2).toBeNull();
   });
+
+  it('can reuse a channel after its completed request is forgotten', async () => {
+    const { client, workers } = setup();
+    const first = client.parse('first', 'closed-file');
+    workers[0]!.reply();
+    expect(await first).not.toBeNull();
+    const second = client.parse('reopened-file', 'closed-file');
+    workers[0]!.reply();
+    expect((await second)?.error).toBeNull();
+  });
 });

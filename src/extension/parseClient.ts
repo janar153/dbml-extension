@@ -100,7 +100,12 @@ export function createParseClient(spawn: () => WorkerLike): ParseClient {
   let disposed = false;
 
   const settle = (job: Job, reply: ParseReply): void => {
-    job.resolve(latestId.get(job.channel) === job.id ? reply : null);
+    if (latestId.get(job.channel) !== job.id) {
+      job.resolve(null);
+      return;
+    }
+    latestId.delete(job.channel);
+    job.resolve(reply);
   };
 
   const ensureWorker = (): WorkerLike => {
@@ -176,6 +181,7 @@ export function createParseClient(spawn: () => WorkerLike): ParseClient {
       pending.clear();
       inFlight?.resolve(null);
       inFlight = null;
+      latestId.clear();
       const w = worker;
       worker = null;
       w?.terminate();

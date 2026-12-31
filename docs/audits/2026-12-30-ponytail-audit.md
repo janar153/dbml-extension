@@ -10,8 +10,8 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 | --- | ---: | ---: |
 | Must fix | 1 | 7 |
 | Should fix | 0 | 4 |
-| Nice to have | 1 | 0 |
-| Total | 2 | 11 |
+| Nice to have | 0 | 1 |
+| Total | 1 | 12 |
 
 ## Must fix
 
@@ -127,7 +127,7 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 
 ## Nice to have
 
-### 13. [ ] The worker remembers every completed document channel for the entire session
+### 13. [x] The worker remembers every completed document channel for the entire session
 
 **Source-traced · small memory growth** — `src/extension/parseClient.ts:97-104,130-148,165-173`.
 

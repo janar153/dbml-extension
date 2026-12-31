@@ -121,6 +121,7 @@ export class DiagramPanel {
    *  against it (see mergeViewStateChange). null = no view-state file existed at load. */
   private viewStateBaseline: ViewState | null = null;
   private viewStateWrites: Promise<void> = Promise.resolve();
+  private sharedWrites: Promise<void> = Promise.resolve();
   /** Set while the sidecar on disk is unparseable; shared writes are refused until a clean read. */
   private sidecarCorrupt = false;
   /** True once the webview has sent `ready` and received schema/layout; prompts wait for this. */
@@ -1282,24 +1283,28 @@ export class DiagramPanel {
     // Git sidecar: shared design only. Skip the write when the shared form is unchanged
     // so pure pan/zoom (view-state only) never churns the tracked file.
     let sharedChanged = false;
-    try {
-      const sharedSerialized = serializeSharedLayout(layout);
-      if (this.sidecarCorrupt || this.readOnly === 'merge') {
-        // Never clobber a corrupt or conflict-marked sidecar; the watcher re-reads on fix.
-      } else if (sharedSerialized !== this.diskSharedSerialized) {
-        // The watcher can lag a `git merge`/`pull` past our debounce: writing now would rename over
-        // its result (conflict markers included), and the reload would then take it for our echo.
-        if ((await readSidecarText(this.dbmlUri)) !== this.diskSidecarText) {
-          this.scheduleExternalReload(true);
-        } else {
-          await this.writeShared(layout);
-          sharedChanged = true;
+    const sharedWrite = this.sharedWrites.then(async () => {
+      try {
+        const sharedSerialized = serializeSharedLayout(layout);
+        if (this.sidecarCorrupt || this.readOnly === 'merge') {
+          // Never clobber a corrupt or conflict-marked sidecar; the watcher re-reads on fix.
+        } else if (sharedSerialized !== this.diskSharedSerialized) {
+          // The watcher can lag a `git merge`/`pull` past our debounce: writing now would rename over
+          // its result (conflict markers included), and the reload would then take it for our echo.
+          if ((await readSidecarText(this.dbmlUri)) !== this.diskSidecarText) {
+            this.scheduleExternalReload(true);
+          } else {
+            await this.writeShared(layout);
+            sharedChanged = true;
+          }
         }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        void vscode.window.showErrorMessage(`DBML Extension: failed to write layout file — ${message}`);
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      void vscode.window.showErrorMessage(`DBML Extension: failed to write layout file — ${message}`);
-    }
+    });
+    this.sharedWrites = sharedWrite;
+    await sharedWrite;
     await this.writeViewStateDelta();
     // Only a real shared-layout write flips the sidecar dirty/clean — refresh the Git panel's status
     // then (NOT on pure pan/zoom, which would spawn `git status` on every frame's debounced flush).
@@ -1428,9 +1433,12 @@ export class DiagramPanel {
     await this.sendSchema({ skipIfUnchanged: true, abortIf: superseded });
     if (superseded()) return this.supersedeReload(sidecarTouched);
     if (!sidecarTouched) return;
+    const previousText = this.diskSidecarText;
     const text = await readSidecarText(this.dbmlUri);
     if (superseded()) return this.supersedeReload(sidecarTouched);
-    if (text === this.diskSidecarText) return; // our own write's echo, or no net change
+
+    this.diskSidecarText = text;
+    if (text === previousText) return; // our own write's echo, or no net change
     // The webview is about to show the external layout; a queued write of the old one would
     // overwrite what just arrived on disk.
     this.cancelPendingPersist();

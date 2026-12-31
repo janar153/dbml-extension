@@ -20,6 +20,7 @@ vi.mock('./layoutStore', async (importOriginal) => {
 
 import { fake, Uri } from './testing/vscodeFake';
 import { DiagramPanel } from './panel';
+import { readSidecarText, parseLayout } from './layoutStore';
 import { readViewState } from './viewStateStore';
 import { cleanupDirs, openPanel, persistPayload, settle } from './testing/panelHarness';
 
@@ -47,5 +48,22 @@ describe('camera saved while a layout flush is writing the sidecar (spec 03, F26
     const context = { globalStorageUri: Uri.file(`${h.dir}/global`) };
     const vs = await readViewState(context as never, h.dbml as never);
     expect(vs?.viewport).toEqual({ x: 123, y: 456, zoom: 2 });
+  });
+
+  it('serializes overlapping shared layout writes so the latest positions survive', async () => {
+    const h = await openPanel();
+    gate.hold = true;
+    await h.web.receive(persistPayload(h, { 'public.a': { x: 70, y: 0 }, 'public.b': { x: 400, y: 0 } }));
+    await vi.waitFor(() => expect(gate.started).toBe(true));
+    gate.hold = false;
+    await h.web.receive(persistPayload(h, { 'public.a': { x: 250, y: 120 }, 'public.b': { x: 500, y: 80 } }));
+    await settle(250);
+    gate.release();
+    await DiagramPanel.settle();
+    const text = await readSidecarText(h.dbml as never);
+    expect(text).not.toBeNull();
+    const saved = parseLayout(text!);
+    expect(saved.tables['public.a']).toMatchObject({ x: 250, y: 120 });
+    expect(saved.tables['public.b']).toMatchObject({ x: 500, y: 80 });
   });
 });

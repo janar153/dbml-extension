@@ -120,7 +120,7 @@ export async function readLayout(dbmlUri: vscode.Uri): Promise<{ layout: Layout;
  *  (viewport, hidden/collapsed) lives in the local view-state file, never here. */
 export async function writeSharedLayout(dbmlUri: vscode.Uri, layout: Layout): Promise<string> {
   const layoutUri = sidecarUri(dbmlUri);
-  const tmpUri = layoutUri.with({ path: layoutUri.path + '.tmp' });
+  const tmpUri = layoutUri.with({ path: `${layoutUri.path}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp` });
   const serialized = serializeSharedLayout(layout);
   const bytes = new TextEncoder().encode(serialized);
   await vscode.workspace.fs.writeFile(tmpUri, bytes);

@@ -6,6 +6,7 @@
 
 ### Fixes and maintenance
 
+- Keep Git overlays stable during external reloads, block edits across read-only canvas gestures, preserve diff navigation and ghosts, and fix keyboard, scrolling, zoom, and context-menu edge cases.
 - Prevent overlapping shared layout writes from losing the latest diagram changes, and block writes when the sidecar cannot be read safely.
 - Adopt the sidecar text actually loaded during external reloads so branch reverts cannot be mistaken for write echoes.
 - Re-post pending merge conflicts after a webview reload and keep conflicted sidecars protected from layout writes.

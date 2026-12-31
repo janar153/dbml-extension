@@ -9,9 +9,9 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 | Priority | Open | Fixed |
 | --- | ---: | ---: |
 | Must fix | 1 | 7 |
-| Should fix | 3 | 1 |
+| Should fix | 2 | 2 |
 | Nice to have | 1 | 0 |
-| Total | 5 | 8 |
+| Total | 4 | 9 |
 
 ## Must fix
 
@@ -98,7 +98,7 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 - **Fix:** Include the stash commit ID in the list and message. Resolve the current selector by ID, and refuse with a refreshed list if the stash disappeared or changed. Test changing the stash list between rendering and clicking.
 - **If we skip it:** The wrong changes can be applied to the working tree, and Pop can remove an unintended stash entry.
 
-### 10. [ ] Large raster exports can exceed their own canvas limit
+### 10. [x] Large raster exports can exceed their own canvas limit
 
 **Reproduced · size boundary** — `src/webview/export/raster.ts:12-28,57-71`; `src/webview/export/raster.test.ts:1-35`.
 

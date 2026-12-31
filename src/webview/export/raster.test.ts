@@ -19,6 +19,13 @@ describe('fitScale', () => {
     expect(r.scale * 10000).toBeLessThanOrEqual(16384 + 1);
   });
 
+  it('keeps extremely wide diagrams within the canvas dimension limit', () => {
+    const r = fitScale(500000, 1000, 1);
+    expect(r.clamped).toBe(true);
+    expect(Math.round(500000 * r.scale)).toBeLessThanOrEqual(16384);
+    expect(Math.round(1000 * r.scale)).toBeLessThanOrEqual(16384);
+  });
+
   it('clamps when total area would exceed the budget', () => {
     const r = fitScale(8000, 8000, 3);
     expect(r.clamped).toBe(true);

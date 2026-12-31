@@ -8,10 +8,10 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 
 | Priority | Open | Fixed |
 | --- | ---: | ---: |
-| Must fix | 3 | 5 |
+| Must fix | 2 | 6 |
 | Should fix | 3 | 1 |
 | Nice to have | 1 | 0 |
-| Total | 7 | 6 |
+| Total | 6 | 7 |
 
 ## Must fix
 
@@ -69,7 +69,7 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 - **Fix:** Capture and check the document version and the expected text around the edit/save boundary. Refuse diagram undo when the extra changes cannot be attributed safely to the diagram operation. Test typing an independent column while a mocked save waits.
 - **If we skip it:** Undo can silently erase work from the source editor.
 
-### 7. [ ] SQLite import loses the AUTOINCREMENT guarantee without warning
+### 7. [x] SQLite import loses the AUTOINCREMENT guarantee without warning
 
 **Reproduced · wrong output** — `src/extension/sqliteImport.ts:28-50,78-81`; `src/extension/exporters/sqlite.ts:110-116`.
 

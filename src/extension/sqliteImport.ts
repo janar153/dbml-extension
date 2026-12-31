@@ -32,6 +32,8 @@ export function importSqlite(path: string): ImportResult {
       const warnings = new Set<string>();
       const lines: string[] = [];
       const refs: string[] = [];
+      const ddl = new Map((db.prepare("SELECT name, sql FROM main.sqlite_schema WHERE type = 'table'").all() as { name: string; sql: string | null }[])
+        .map(row => [row.name, row.sql ?? ''] as const));
       const fields = new Map(tables.map(name => [name, metadata<Field>('table_xinfo', name)]));
       const primary = (name: string) => fields.get(name)!.filter(f => f.pk).sort((a, b) => a.pk - b.pk).map(f => f.name);
       for (const name of tables) {
@@ -40,6 +42,7 @@ export function importSqlite(path: string): ImportResult {
         for (const f of fields.get(name)!) {
           const opts: string[] = [];
           if (f.pk && pk.length === 1) opts.push('pk');
+          if (f.pk && pk.length === 1 && /\bAUTOINCREMENT\b/i.test(ddl.get(name) ?? '')) opts.push('increment');
           if (f.notnull) opts.push('not null');
           if (f.hidden) warnings.add('generated expressions');
           if (f.dflt_value !== null) {

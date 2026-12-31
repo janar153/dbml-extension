@@ -310,7 +310,7 @@ export class SceneCache {
     if (g) return g;
     const p = inputs.positions.get(name);
     if (!p) return null;
-    const size = estimateSize(inputs.tablesByName.get(name)?.columns.length ?? 0, inputs.tablesByName.get(name));
+    const size = estimateSize(inputs.rows.count(name), inputs.tablesByName.get(name));
     return { x: p.x, y: p.y, w: size.width, h: size.height };
   }
 

@@ -63,7 +63,7 @@ export function deriveSceneGeometry(
     for (const t of g.tables) {
       const pos = positions.get(t);
       if (!pos) continue;
-      const size = estimateSize(fullRows(t), tablesByName.get(t));
+      const size = estimateSize(rows(t), tablesByName.get(t));
       sumX += pos.x + size.width / 2;
       sumY += pos.y + size.height / 2;
       n++;

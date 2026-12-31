@@ -9,9 +9,9 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 | Priority | Open | Fixed |
 | --- | ---: | ---: |
 | Must fix | 1 | 7 |
-| Should fix | 2 | 2 |
+| Should fix | 1 | 3 |
 | Nice to have | 1 | 0 |
-| Total | 4 | 9 |
+| Total | 3 | 10 |
 
 ## Must fix
 
@@ -107,7 +107,7 @@ Audited revision: `377f4b4` on `chore/update-dependencies`. Check off the headin
 - **Fix:** Remove the `0.05` minimum or reject exports below it with a clear SVG alternative. Add a test for a 500,000-unit-wide diagram that verifies the actual canvas dimensions remain within limits.
 - **If we skip it:** Export can fail or allocate more memory than the stated safety budget permits.
 
-### 11. [ ] Deleting the entry DBML file leaves a stale editable diagram
+### 11. [x] Deleting the entry DBML file leaves a stale editable diagram
 
 **Source-traced · stale state** — `src/extension/panel.ts:638-644,675-690,1344-1353`.
 

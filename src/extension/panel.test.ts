@@ -164,6 +164,16 @@ describe('external reloads (watchers)', () => {
     await vi.waitFor(() => expect(h.since('schema:update')).toHaveLength(1), { timeout: 5000 });
   });
 
+  it('marks the diagram read-only when the entry .dbml is deleted', async () => {
+    const h = await open();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    rmSync(join(h.dir, 'd.dbml'));
+    await fake.fireFsEvent('delete', h.dbml);
+    await h.web.receive({ type: 'layout:persist', payload: { tables: { 'public.a': { x: 1, y: 1 } } } });
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('entry-missing'));
+    warning.mockRestore();
+  });
+
   it('drops a pending persist that an external change supersedes', async () => {
     const h = await open();
     const loaded = h.web.posted.find((m) => m.type === 'layout:loaded')!;

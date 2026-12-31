@@ -87,8 +87,8 @@ export async function readSidecarText(dbmlUri: vscode.Uri): Promise<string | nul
     const bytes = await vscode.workspace.fs.readFile(sidecarUri(dbmlUri));
     return new TextDecoder('utf-8').decode(bytes);
   } catch (err) {
-    if (err instanceof vscode.FileSystemError && err.code === 'FileNotFound') return null;
-    if ((err as { code?: string } | null)?.code === 'ENOENT') return null;
+    const code = (err as { code?: string } | null)?.code;
+    if (code === 'FileNotFound' || code === 'ENOENT') return null;
     throw err;
   }
 }

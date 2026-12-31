@@ -1,4 +1,5 @@
 import { liveProject } from './liveProject';
+import type { DbmlProject } from './dbmlProject';
 import { architectureKeys } from '../shared/architecture';
 import * as vscode from 'vscode';
 import { diagramImageFiles, loadDiagramImages, projectImageUri } from './projectImages';
@@ -30,7 +31,7 @@ const DESIGN_VS_DATA_DOC_URL = 'https://github.com/janar153/dbml-extension#desig
 const MERGE_UNREADABLE = 'The layout file has git conflict markers, but the conflict could not be read from git. Resolve the markers in the layout file manually; layout changes are not saved until then.';
 
 /** Why the panel refuses shared writes (spec 16, "Gate en dos capas"). */
-type ReadOnlyReason = 'merge' | 'timeTravel' | 'diff';
+type ReadOnlyReason = 'merge' | 'timeTravel' | 'diff' | 'entry-missing';
 
 type TimeTravelPayload = Extract<HostToWebview, { type: 'git:timeTravel:enter' }>['payload'];
 type DiffPayload = Extract<HostToWebview, { type: 'git:diff:enter' }>['payload'];
@@ -89,9 +90,11 @@ export class DiagramPanel {
   private readonly headerColorNotified = new Set<QualifiedName>();
   private readonly disposables: vscode.Disposable[] = [];
   private readonly moduleWatchers = new Map<string, vscode.FileSystemWatcher>();
+  private entryMissing = false;
   private schemaSendId = 0;
   private lastValidSchema: Schema = { tables: [], refs: [], groups: [] };
   private lastValidDbmlSource?: string;
+  private lastValidDbmlProject?: DbmlProject;
   /** Whether the latest read of the .dbml parsed; lastValidSchema may be stale (or the empty
    *  sentinel) when it did not. */
   private lastParseOk = false;
@@ -282,6 +285,7 @@ export class DiagramPanel {
   /** Host half of the read-only gate: the webview's own gate does not survive a reload, a timer set
    *  before entering, or a host command, so the host is the authority (spec 16). */
   private get readOnly(): ReadOnlyReason | null {
+    if (this.entryMissing) return 'entry-missing';
     if (this.pendingMerge || this.mergeUnreadable) return 'merge';
     return this.gitOverlay?.kind ?? null;
   }
@@ -289,7 +293,9 @@ export class DiagramPanel {
   private refuseWhileReadOnly(action: string): boolean {
     const reason = this.readOnly;
     if (!reason) return false;
-    const fix = reason === 'merge' ? 'resolve the layout merge first' : 'exit the read-only git view first';
+    const fix = reason === 'merge' ? 'resolve the layout merge first'
+      : reason === 'entry-missing' ? 'restore the entry .dbml file first'
+      : 'exit the read-only git view first';
     void vscode.window.showWarningMessage(`DBML Extension: ${action} is unavailable — ${fix}.`);
     return true;
   }
@@ -496,7 +502,7 @@ export class DiagramPanel {
         selection: payload.selection,
         options: payload.options,
         dbmlSource: revision?.dbmlSource ?? this.lastValidDbmlSource,
-        dbmlProject: revision ? undefined : this.dbmlProject(),
+        dbmlProject: revision ? undefined : this.lastValidDbmlProject,
         channel: `export:${this.dbmlUri.toString()}`,
       });
 
@@ -631,12 +637,6 @@ export class DiagramPanel {
     return send;
   }
 
-  private dbmlProject() {
-    if (this.dbmlUri.scheme !== 'file' || !vscode.workspace.isTrusted) return undefined;
-    const entry = this.dbmlUri.fsPath;
-    return { entry, root: vscode.workspace.getWorkspaceFolder(this.dbmlUri)?.uri.fsPath ?? dirname(entry) };
-  }
-
   private async parseAndPostSchema(opts: SchemaSendOptions, sendId: number): Promise<void> {
     const postsBefore = this.schemaPosts;
     let payload: { schema: Schema; parseError: ParseError | null };
@@ -671,6 +671,7 @@ export class DiagramPanel {
       } else {
         this.lastValidSchema = hydrated ?? result.schema;
         this.lastValidDbmlSource = source;
+        this.lastValidDbmlProject = project;
         this.lastParseOk = true;
         payload = { schema: this.lastValidSchema, parseError: null };
       }
@@ -1381,11 +1382,17 @@ export class DiagramPanel {
     );
     const onDbmlFs = (uri: vscode.Uri) => {
       if (uri.toString() !== this.dbmlUri.toString()) return;
+      this.entryMissing = false;
       this.scheduleExternalReload(false);
     };
     // Create too: tools that save via temp file + rename only emit a create.
     dbmlWatcher.onDidChange(onDbmlFs);
     dbmlWatcher.onDidCreate(onDbmlFs);
+    dbmlWatcher.onDidDelete((uri) => {
+      if (uri.toString() !== this.dbmlUri.toString()) return;
+      this.entryMissing = true;
+      this.scheduleExternalReload(false);
+    });
 
     const layoutWatcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(parentUri, globLiteral(layoutName)),

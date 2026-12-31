@@ -844,6 +844,12 @@ export class DiagramPanel {
       this.lastPostedMergeSig = null;
       return;
     }
+    // A merge takes over the overlay. Restore working schema/layout first so clearing time travel
+    // cannot unlock the past revision as editable state.
+    if (this.gitOverlay?.kind === 'timeTravel') {
+      void this.leaveOverlay('git:timeTravel:exit');
+      return;
+    }
     const conflicts = this.pendingMerge ? toSerializableConflicts(this.pendingMerge.conflicts) : [];
     const error = this.mergeUnreadable ? MERGE_UNREADABLE : null;
     // Sides are part of the signature: the next rebase step can conflict on the same keys with new
@@ -1426,6 +1432,8 @@ export class DiagramPanel {
    */
   private scheduleExternalReload(sidecarTouched: boolean, bufferOnly = false): void {
     if (this.disposed) return;
+    // A hidden webview reloads from disk on its next hydrate; parsing here only wastes work.
+    if (!this.webviewPanel.visible) return;
     if (sidecarTouched) this.sidecarEventPending = true;
     if (!bufferOnly) this.scheduleGitStatus();
     if (this.schemaTimer) clearTimeout(this.schemaTimer);

@@ -287,6 +287,9 @@ export function App(_props: AppProps) {
     const onWheel = (e: WheelEvent) => {
       if (!isCanvasTarget(e.target)) return;
       e.preventDefault();
+      // The active drag recomputes from its pointer snapshot when the viewport changes; zooming
+      // mid-gesture changes that coordinate frame and detaches the node from the pointer.
+      if (isGestureActive()) return;
       const rect = el.getBoundingClientRect();
       const screen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       const factor = Math.pow(1.0015, -e.deltaY);
@@ -459,7 +462,7 @@ export function App(_props: AppProps) {
 
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key !== ' ') return;
-      if (store.getState().spacePan && !isTextField(e.target as HTMLElement | null)) e.preventDefault();
+      if (isSpacePanTarget(e.target as HTMLElement | null)) e.preventDefault();
       store.getState().setSpacePan(false);
     };
     // Releasing focus while Space is held (alt-tab) would otherwise leave pan stuck on.

@@ -58,7 +58,7 @@ describe('runner — edge layouts keyed like the renderer (audit F07)', () => {
     expect(store.getState().edgeLayouts.has(key!)).toBe(false);
   });
 
-  it('setLayout drops entries persisted under parser Ref.id by earlier versions', () => {
+  it('setLayout drops parser Ref.id and rekeys reversed rendered entries', () => {
     load();
     store.getState().setLayout({
       version: 1,
@@ -70,6 +70,6 @@ describe('runner — edge layouts keyed like the renderer (audit F07)', () => {
         'public.orders::user_id|public.users::id': { color: '#abc' },
       },
     });
-    expect([...store.getState().edgeLayouts.keys()]).toEqual(['public.orders::user_id|public.users::id']);
+    expect([...store.getState().edgeLayouts.keys()]).toEqual(['public.users::id|public.orders::user_id']);
   });
 });

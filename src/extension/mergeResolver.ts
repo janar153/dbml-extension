@@ -12,6 +12,7 @@ import { mergeThreeWay, type ConflictSection, type MergeConflict } from './merge
  * QuickPick, which wrote a marker-free file on cancel and destroyed its own trigger).
  */
 export interface SidecarConflict {
+  stages: Awaited<ReturnType<typeof getUnmergedStages>>;
   merged: Layout;
   conflicts: MergeConflict[];
   repoRoot: string;
@@ -40,7 +41,7 @@ export async function detectSidecarConflict(dbmlUri: vscode.Uri): Promise<Sideca
   const theirs = stages.has(3) ? await readStageStrict(repoRoot, 3, relpath) : emptyLayout();
 
   const { merged, conflicts } = mergeThreeWay(base, ours, theirs);
-  return { merged, conflicts, repoRoot, relpath };
+  return { merged, conflicts, repoRoot, relpath, stages };
 }
 
 /** A listed side stage that is unreadable or not a clean layout must abort the merge: read as

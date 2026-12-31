@@ -28,6 +28,7 @@ export function clearGroupLabel(name: string): void {
 function CollapsedGroupNodeImpl({ batch, name, tableCount, x, y, w, h, color, diffStatus, note }: CollapsedGroupNodeProps) {
   useEffect(() => () => clearGroupLabel(name), [name]);
   const onDblClick = () => {
+    clearGroupLabel(name);
     store.getState().setGroup(name, { collapsed: false });
     schedulePersist();
   };

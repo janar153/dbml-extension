@@ -24,7 +24,7 @@ export function fitScale(width: number, height: number, desired: number): { scal
   const maxByArea = Math.sqrt(MAX_AREA / (width * height));
   const max = Math.min(maxByDim, maxByArea);
   if (desired <= max) return { scale: desired, clamped: false };
-  return { scale: Math.max(0.05, max), clamped: true };
+  return { scale: max, clamped: true };
 }
 
 /** Safety net: any lone UTF-16 surrogate would make `encodeURIComponent` throw 'URI malformed'. */

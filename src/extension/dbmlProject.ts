@@ -6,6 +6,7 @@ export interface DbmlProject {
   entry: string;
   root: string;
   buffers?: Map<string, string>;
+  dependencySources?: Record<string, string | null>;
 }
 
 function contains(root: string, file: string): boolean {
@@ -43,6 +44,7 @@ export function projectParser(source: string, project: DbmlProject, dependencies
       if (code !== 'ENOENT' && code !== 'ENOTDIR') throw err;
     }
     loaded.set(path, text);
+    (project.dependencySources ??= {})[path] = text ?? null;
     return text;
   };
   layout.exists = layout.isFile = (file) => layout.getSource(file) !== undefined;

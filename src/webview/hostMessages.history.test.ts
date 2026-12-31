@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./vscode', () => ({ postToHost: vi.fn() }));
 
-import { store } from './state/store';
+import { isCanvasReadOnly, store } from './state/store';
 import { handleHostMessage } from './hostMessages';
 import { parseDbml } from '../extension/parser';
 import type { Layout, Schema } from '../shared/types';
@@ -56,6 +56,13 @@ describe('undo history across time travel and diff (F76)', () => {
     handleHostMessage({ type: 'git:diff:enter', payload: { baseLabel: 'HEAD', headLabel: 'working', diff: { tables: [], refs: [] } } });
     handleHostMessage({ type: 'git:diff:exit' });
     expect(store.getState().past).toHaveLength(1);
+  });
+
+  it('ignores a diff reply that arrives while showing an earlier revision', () => {
+    peekPastRevision();
+    handleHostMessage({ type: 'git:diff:enter', payload: { baseLabel: 'HEAD', headLabel: 'working', diff: { tables: [], refs: [] } } });
+    expect(store.getState().gitView).toEqual({ kind: 'timeTravel', rev: 'abc', label: 'v0' });
+    expect(isCanvasReadOnly(store.getState())).toBe(true);
   });
 
   it('is dropped when the working table set changed during the peek', () => {

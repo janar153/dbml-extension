@@ -1,4 +1,5 @@
 import { liveProject } from './liveProject';
+import type { DbmlProject } from './dbmlProject';
 import { architectureKeys } from '../shared/architecture';
 import * as vscode from 'vscode';
 import { diagramImageFiles, loadDiagramImages, projectImageUri } from './projectImages';
@@ -7,11 +8,12 @@ import type { ExportCommandPayload } from '../shared/exporters/types';
 import type { AutoArrangeMode, FlatSettingsPatch, HostToWebview, Layout, ParseError, QualifiedName, Ref, Schema, ViewportCommand, ViewportLayout, WebviewToHost } from '../shared/types';
 import { locateTableAsync, parseAsync, parseRequest } from './parseService';
 import { basename, dirname } from 'node:path';
-import { emptyLayout, LayoutConflictError, LayoutParseError, mergeLayout, migrateInlineLabelLayout, parseLayout, readLayout, readSidecarText, serializeSharedLayout, sidecarUri, writeSharedLayout } from './layoutStore';
+import { emptyLayout, LayoutConflictError, LayoutParseError, mergeLayout, migrateInlineLabelLayout, parseLayout, readLayout, readSidecarText, serializeSharedLayout, sidecarUri, updateSharedLayout, writeSharedLayout } from './layoutStore';
 import { applyViewState, emptyViewState, extractViewState, mergeViewStateChange, readViewState, sameViewState, writeViewState, type ViewState } from './viewStateStore';
 import { applyDecisions, countKeys, detectSidecarConflict, toSerializableConflicts } from './mergeResolver';
 import { diffSchemas } from './schemaDiff';
-import type { MergeConflict } from './mergeThreeWay';
+import type { SidecarConflict } from './mergeResolver';
+import { isDeepStrictEqual } from 'node:util';
 import { getCurrentBranch, getRepoRoot, getUnmergedStages, gitAdd, gitCommit, gitLog, gitRestore, gitStashApply, gitStashList, gitUnstageNew, gitStashPop, gitStashPush, gitStatusPorcelain, showBlob, toRepoRelative } from './gitStages';
 import type { GitOp } from '../shared/types';
 import { getExporter, listExporters } from './exporters';
@@ -29,7 +31,7 @@ const DESIGN_VS_DATA_DOC_URL = 'https://github.com/janar153/dbml-extension#desig
 const MERGE_UNREADABLE = 'The layout file has git conflict markers, but the conflict could not be read from git. Resolve the markers in the layout file manually; layout changes are not saved until then.';
 
 /** Why the panel refuses shared writes (spec 16, "Gate en dos capas"). */
-type ReadOnlyReason = 'merge' | 'timeTravel' | 'diff';
+type ReadOnlyReason = 'merge' | 'timeTravel' | 'diff' | 'entry-missing';
 
 type TimeTravelPayload = Extract<HostToWebview, { type: 'git:timeTravel:enter' }>['payload'];
 type DiffPayload = Extract<HostToWebview, { type: 'git:diff:enter' }>['payload'];
@@ -43,7 +45,7 @@ const IMAGE_SAVE_FILTERS = {
 /** The git overlay on screen; time travel keeps its payload so a reloaded webview gets it back. */
 type GitOverlay = { kind: 'timeTravel'; enter: TimeTravelPayload; dbmlSource: string } | { kind: 'diff' };
 /** `abortIf` is checked after the async parse, right before posting (F21 overlay-entry race). */
-type SchemaSendOptions = { skipIfUnchanged?: boolean; abortIf?: () => boolean };
+type SchemaSendOptions = { skipIfUnchanged?: boolean; reuseCached?: boolean; abortIf?: () => boolean };
 
 export class DiagramPanel {
   private static panels = new Map<string, DiagramPanel>();
@@ -88,9 +90,12 @@ export class DiagramPanel {
   private readonly headerColorNotified = new Set<QualifiedName>();
   private readonly disposables: vscode.Disposable[] = [];
   private readonly moduleWatchers = new Map<string, vscode.FileSystemWatcher>();
+  private entryMissing = false;
   private schemaSendId = 0;
   private lastValidSchema: Schema = { tables: [], refs: [], groups: [] };
   private lastValidDbmlSource?: string;
+  private lastValidDbmlProject?: DbmlProject;
+  private lastValidDependencySources?: Record<string, string | null>;
   /** Whether the latest read of the .dbml parsed; lastValidSchema may be stale (or the empty
    *  sentinel) when it did not. */
   private lastParseOk = false;
@@ -120,6 +125,7 @@ export class DiagramPanel {
    *  against it (see mergeViewStateChange). null = no view-state file existed at load. */
   private viewStateBaseline: ViewState | null = null;
   private viewStateWrites: Promise<void> = Promise.resolve();
+  private sharedWrites: Promise<void> = Promise.resolve();
   /** Set while the sidecar on disk is unparseable; shared writes are refused until a clean read. */
   private sidecarCorrupt = false;
   /** True once the webview has sent `ready` and received schema/layout; prompts wait for this. */
@@ -138,7 +144,7 @@ export class DiagramPanel {
   private schemaPosts = 0;
   /** Set while a conflicted sidecar awaits in-webview resolution; null otherwise. Holds the
    *  retained host-side conflicts so the webview only has to return per-conflict decisions. */
-  private pendingMerge: { conflicts: MergeConflict[]; merged: Layout; repoRoot: string; relpath: string } | null = null;
+  private pendingMerge: (SidecarConflict & { markers: string }) | null = null;
   /** The sidecar has conflict markers but git's stages could not be read (F04): still a merge, so
    *  still read-only, with no conflicts to pick until a clean read. */
   private mergeUnreadable = false;
@@ -258,28 +264,29 @@ export class DiagramPanel {
       return;
     }
     const preview = this.computePrune();
-    if (preview.removedTables === 0 && preview.removedGroups === 0 && preview.removedLabels === 0) {
+    if (preview.removedTables === 0 && preview.removedGroups === 0 && preview.removedEdges === 0 && preview.removedLabels === 0) {
       void vscode.window.showInformationMessage('DBML Extension: no orphan layout entries to prune.');
       return;
     }
     const answer = await vscode.window.showWarningMessage(
-      `DBML Extension: remove ${preview.removedTables} orphan table(s), ${preview.removedGroups} orphan group(s), and ${preview.removedLabels} orphan label(s) from the layout file? This cannot be undone.`,
+      `DBML Extension: remove ${preview.removedTables} orphan table(s), ${preview.removedGroups} orphan group(s), ${preview.removedEdges} orphan edge(s), and ${preview.removedLabels} orphan label(s) from the layout file? This cannot be undone.`,
       { modal: true },
       'Prune',
     );
     if (answer !== 'Prune' || this.refuseWhileReadOnly('Prune orphans')) return;
     // Recomputed: the layout may have changed while the modal was open.
-    const { tables: nextTables, groups: nextGroups, labels, removedTables, removedGroups, removedLabels } = this.computePrune();
-    this.currentLayout = { ...this.currentLayout, tables: nextTables, groups: nextGroups, labels };
+    const { tables: nextTables, groups: nextGroups, edges, labels, removedTables, removedGroups, removedEdges, removedLabels } = this.computePrune();
+    this.currentLayout = { ...this.currentLayout, tables: nextTables, groups: nextGroups, edges, labels };
     this.cancelPendingPersist();
     await this.flushPersist(this.currentLayout);
     this.post({ type: 'layout:loaded', payload: this.currentLayout });
-    void vscode.window.showInformationMessage(`DBML Extension: pruned ${removedTables} orphan table(s), ${removedGroups} orphan group(s), and ${removedLabels} orphan label(s).`);
+    void vscode.window.showInformationMessage(`DBML Extension: pruned ${removedTables} orphan table(s), ${removedGroups} orphan group(s), ${removedEdges} orphan edge(s), and ${removedLabels} orphan label(s).`);
   }
 
   /** Host half of the read-only gate: the webview's own gate does not survive a reload, a timer set
    *  before entering, or a host command, so the host is the authority (spec 16). */
   private get readOnly(): ReadOnlyReason | null {
+    if (this.entryMissing) return 'entry-missing';
     if (this.pendingMerge || this.mergeUnreadable) return 'merge';
     return this.gitOverlay?.kind ?? null;
   }
@@ -287,14 +294,16 @@ export class DiagramPanel {
   private refuseWhileReadOnly(action: string): boolean {
     const reason = this.readOnly;
     if (!reason) return false;
-    const fix = reason === 'merge' ? 'resolve the layout merge first' : 'exit the read-only git view first';
+    const fix = reason === 'merge' ? 'resolve the layout merge first'
+      : reason === 'entry-missing' ? 'restore the entry .dbml file first'
+      : 'exit the read-only git view first';
     void vscode.window.showWarningMessage(`DBML Extension: ${action} is unavailable — ${fix}.`);
     return true;
   }
 
   private computePrune(): {
-    tables: Layout['tables']; groups: Layout['groups']; labels: Layout['labels'];
-    removedTables: number; removedGroups: number; removedLabels: number;
+    tables: Layout['tables']; groups: Layout['groups']; edges: NonNullable<Layout['edges']>; labels: Layout['labels'];
+    removedTables: number; removedGroups: number; removedEdges: number; removedLabels: number;
   } {
     const liveTables = new Set([...this.lastValidSchema.tables.map((t) => t.name), ...architectureKeys(this.lastValidSchema.architecture)]);
     const liveGroups = new Set(this.lastValidSchema.groups.map((g) => g.name));
@@ -306,6 +315,9 @@ export class DiagramPanel {
     for (const [k, v] of Object.entries(this.currentLayout.groups)) {
       if (liveGroups.has(k)) groups[k] = v;
     }
+    const liveEdges = new Set(this.lastValidSchema.refs.map((ref) => ref.id));
+    const currentEdges = this.currentLayout.edges ?? {};
+    const edges = Object.fromEntries(Object.entries(currentEdges).filter(([id]) => liveEdges.has(id)));
     const liveLabels = new Set(this.lastValidSchema.labels?.map((note) => noteLayoutKey(note.name)));
     if (this.lastValidSchema.project || this.lastValidSchema.architecture?.title) {
       liveLabels.add(PROJECT_TITLE_KEY);
@@ -317,10 +329,12 @@ export class DiagramPanel {
     return {
       tables,
       groups,
+      edges,
       labels,
       removedLabels: labelEntries.length - Object.keys(labels).length,
       removedTables: Object.keys(this.currentLayout.tables).length - Object.keys(tables).length,
       removedGroups: Object.keys(this.currentLayout.groups).length - Object.keys(groups).length,
+      removedEdges: Object.keys(currentEdges).length - Object.keys(edges).length,
     };
   }
 
@@ -405,10 +419,10 @@ export class DiagramPanel {
         void this.handleGitStashPush(msg.payload.message);
         return;
       case 'git:stashApply':
-        void this.handleGitStashOp('stashApply', msg.payload.ref);
+        void this.handleGitStashOp('stashApply', msg.payload.sha);
         return;
       case 'git:stashPop':
-        void this.handleGitStashOp('stashPop', msg.payload.ref);
+        void this.handleGitStashOp('stashPop', msg.payload.sha);
         return;
       case 'git:requestCommits':
         void this.sendCommits();
@@ -494,7 +508,7 @@ export class DiagramPanel {
         selection: payload.selection,
         options: payload.options,
         dbmlSource: revision?.dbmlSource ?? this.lastValidDbmlSource,
-        dbmlProject: revision ? undefined : this.dbmlProject(),
+        dbmlProject: revision ? undefined : this.lastValidDbmlProject,
         channel: `export:${this.dbmlUri.toString()}`,
       });
 
@@ -604,7 +618,7 @@ export class DiagramPanel {
     // Send layout first so that when the schema arrives, positions are already in the
     // store and the auto-layout effect skips tables that already have a saved position.
     await this.sendLayout();
-    await this.sendSchema();
+    await this.sendSchema({ reuseCached: true });
     this.maybePostMerge(); // after schema, so the ghost tables can render
     if (overlay && this.gitOverlay) this.post(overlay); // a merge found meanwhile takes over instead
     this.post({ type: 'theme:change', payload: { kind: DiagramPanel.currentThemeKind() } });
@@ -629,12 +643,6 @@ export class DiagramPanel {
     return send;
   }
 
-  private dbmlProject() {
-    if (this.dbmlUri.scheme !== 'file' || !vscode.workspace.isTrusted) return undefined;
-    const entry = this.dbmlUri.fsPath;
-    return { entry, root: vscode.workspace.getWorkspaceFolder(this.dbmlUri)?.uri.fsPath ?? dirname(entry) };
-  }
-
   private async parseAndPostSchema(opts: SchemaSendOptions, sendId: number): Promise<void> {
     const postsBefore = this.schemaPosts;
     let payload: { schema: Schema; parseError: ParseError | null };
@@ -644,12 +652,13 @@ export class DiagramPanel {
       const source = buffer?.getText() ?? new TextDecoder().decode(await vscode.workspace.fs.readFile(this.dbmlUri));
       const channel = `live:${this.dbmlUri.toString()}`;
       const project = liveProject(this.dbmlUri);
-      const result = project
+      const cached = opts.reuseCached ? await this.reusableSchema(source, project) : null;
+      const result = cached ?? (project
         ? (await parseRequest({ op: 'parse', source, project }, channel)) ?? null
-        : await parseAsync(source, channel);
-      const hydrated = result?.schema && diagramImageFiles(result.schema).length
+        : await parseAsync(source, channel));
+      const hydrated = cached?.schema ?? (result?.schema && diagramImageFiles(result.schema).length
         ? await loadDiagramImages(this.dbmlUri, result.schema)
-        : result?.schema;
+        : result?.schema);
       // A newer save superseded this parse; it posts the fresher schema, and callers that order
       // messages after "schema posted" (hydrate, overlay exits) must still wait for it.
       if (result === null || sendId !== this.schemaSendId) {
@@ -669,6 +678,8 @@ export class DiagramPanel {
       } else {
         this.lastValidSchema = hydrated ?? result.schema;
         this.lastValidDbmlSource = source;
+        this.lastValidDbmlProject = project;
+        this.lastValidDependencySources = result.dependencySources ?? {};
         this.lastParseOk = true;
         payload = { schema: this.lastValidSchema, parseError: null };
       }
@@ -688,6 +699,25 @@ export class DiagramPanel {
     this.lastPostedSchema = serialized;
     this.schemaPosts++;
     this.post({ type: 'schema:update', payload });
+  }
+
+  private async reusableSchema(source: string, project: DbmlProject | undefined): Promise<NonNullable<Awaited<ReturnType<typeof parseAsync>>> | null> {
+    if (!this.lastParseOk || this.lastValidDbmlSource !== source || !!project !== !!this.lastValidDbmlProject || project?.root !== this.lastValidDbmlProject?.root) return null;
+    const dependencySources = this.lastValidDependencySources ?? {};
+    for (const [path, expected] of Object.entries(dependencySources)) {
+      let actual: string | null;
+      if (project?.buffers?.has(path)) actual = project.buffers.get(path)!;
+      else {
+        try { actual = new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(path))); }
+        catch (err) {
+          const code = (err as { code?: string } | null)?.code;
+          if (code !== 'FileNotFound' && code !== 'ENOENT') return null;
+          actual = null;
+        }
+      }
+      if (actual !== expected) return null;
+    }
+    return { schema: this.lastValidSchema, error: null, dependencies: Object.keys(dependencySources), dependencySources };
   }
 
   private scheduleGitStatus(): void {
@@ -763,9 +793,10 @@ export class DiagramPanel {
       if (err instanceof LayoutConflictError) {
         this.diskSidecarText = err.conflictedText;
         this.diskSharedSerialized = null;
-        return this.handleConflict();
+        return this.handleConflict(err.conflictedText);
       }
       if (err instanceof LayoutParseError) {
+        this.pendingMerge = null;
         this.diskSidecarText = err.text;
         this.diskSharedSerialized = null;
         this.sidecarCorrupt = true;
@@ -774,7 +805,15 @@ export class DiagramPanel {
         );
         return this.currentLayout;
       }
-      return emptyLayout();
+      this.pendingMerge = null;
+      this.diskSidecarText = null;
+      this.diskSharedSerialized = null;
+      this.sidecarCorrupt = true;
+      const message = err instanceof Error ? err.message : String(err);
+      void vscode.window.showWarningMessage(
+        `DBML Extension: failed to read layout file — ${message}. Fix permissions or restore the file to save layout changes.`,
+      );
+      return this.currentLayout;
     }
   }
 
@@ -787,10 +826,18 @@ export class DiagramPanel {
    * Returns the provisional (ours-biased) merge for spatial context; with zero conflicts it
    * writes + stages immediately, like the old auto path.
    */
-  private async handleConflict(): Promise<Layout> {
+  private async mergeIsCurrent(conflict: SidecarConflict, markers: string): Promise<boolean> {
+    const stages = await getUnmergedStages(conflict.repoRoot, conflict.relpath);
+    return isDeepStrictEqual(stages, conflict.stages) && await readSidecarText(this.dbmlUri) === markers;
+  }
+
+  private async handleConflict(markers: string): Promise<Layout> {
     let detected;
     try {
       detected = await detectSidecarConflict(this.dbmlUri);
+      if (!detected.conflicts.length && !await this.mergeIsCurrent(detected, markers)) {
+        return this.loadSharedLayout();
+      }
     } catch {
       // Never fall back to an editable layout: the first edit would overwrite both sides (F04).
       this.pendingMerge = null;
@@ -811,7 +858,7 @@ export class DiagramPanel {
     }
     // A persist debounced before the markers landed holds the pre-merge layout (F27).
     this.cancelPendingPersist();
-    this.pendingMerge = { conflicts, merged, repoRoot, relpath };
+    this.pendingMerge = { ...detected, markers };
     return merged;
   }
 
@@ -824,11 +871,17 @@ export class DiagramPanel {
       this.lastPostedMergeSig = null;
       return;
     }
+    // A merge takes over the overlay. Restore working schema/layout first so clearing time travel
+    // cannot unlock the past revision as editable state.
+    if (this.gitOverlay?.kind === 'timeTravel') {
+      void this.leaveOverlay('git:timeTravel:exit');
+      return;
+    }
     const conflicts = this.pendingMerge ? toSerializableConflicts(this.pendingMerge.conflicts) : [];
     const error = this.mergeUnreadable ? MERGE_UNREADABLE : null;
     // Sides are part of the signature: the next rebase step can conflict on the same keys with new
     // values, and keeping the old ghosts would make Apply write a value the user never saw.
-    const sig = JSON.stringify({ conflicts, error });
+    const sig = JSON.stringify({ conflicts, error, stages: this.pendingMerge && [...this.pendingMerge.stages], markers: this.pendingMerge?.markers });
     if (sig === this.lastPostedMergeSig) return; // identical set already on screen — keep the user's picks
     if (this.lastPostedMergeSig !== null) {
       void vscode.window.showWarningMessage('DBML Extension: the layout changed on disk — the conflict list was refreshed.');
@@ -854,6 +907,11 @@ export class DiagramPanel {
       let resolved: Layout;
       try {
         resolved = applyDecisions(pending.merged, pending.conflicts, decisions);
+          if (!await this.mergeIsCurrent(pending, pending.markers)) {
+            this.post({ type: 'merge:applyFailed' });
+            await this.reloadFromDisk();
+            return;
+          }
         await this.writeShared(resolved);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -1021,14 +1079,21 @@ export class DiagramPanel {
   }
 
   /** Apply or pop a stash, then reload (a pop may surface conflict markers → merge resolver). */
-  private async handleGitStashOp(op: 'stashApply' | 'stashPop', ref: string): Promise<void> {
+  private async handleGitStashOp(op: 'stashApply' | 'stashPop', sha: string): Promise<void> {
     const scope = await this.diagramScope();
     if (!scope) { this.postOpResult(op, false, 'Not a git repository'); return; }
     const blocked = await this.mergeBlocksGitWrite(scope);
     if (blocked) { this.postOpResult(op, false, blocked); return; }
+    const stashes = await gitStashList(scope.repoRoot);
+    const stash = stashes.find(entry => entry.sha === sha);
+    if (!stash) {
+      this.post({ type: 'git:stashes', payload: { stashes } });
+      this.postOpResult(op, false, 'Stash no longer available. Select a stash from the refreshed list.');
+      return;
+    }
     try {
-      if (op === 'stashApply') await gitStashApply(scope.repoRoot, ref);
-      else await gitStashPop(scope.repoRoot, ref);
+      if (op === 'stashApply') await gitStashApply(scope.repoRoot, stash.sha);
+      else await gitStashPop(scope.repoRoot, stash.ref);
       await this.reloadFromDisk();
       await this.sendStashes();
       this.postOpResult(op, true);
@@ -1260,24 +1325,28 @@ export class DiagramPanel {
     // Git sidecar: shared design only. Skip the write when the shared form is unchanged
     // so pure pan/zoom (view-state only) never churns the tracked file.
     let sharedChanged = false;
-    try {
-      const sharedSerialized = serializeSharedLayout(layout);
-      if (this.sidecarCorrupt || this.readOnly === 'merge') {
-        // Never clobber a corrupt or conflict-marked sidecar; the watcher re-reads on fix.
-      } else if (sharedSerialized !== this.diskSharedSerialized) {
-        // The watcher can lag a `git merge`/`pull` past our debounce: writing now would rename over
-        // its result (conflict markers included), and the reload would then take it for our echo.
-        if ((await readSidecarText(this.dbmlUri)) !== this.diskSidecarText) {
-          this.scheduleExternalReload(true);
-        } else {
-          await this.writeShared(layout);
+    const sharedWrite = this.sharedWrites.then(async () => {
+      try {
+        const sharedSerialized = serializeSharedLayout(layout);
+        if (this.sidecarCorrupt || this.readOnly === 'merge') {
+          // Never clobber a corrupt or conflict-marked sidecar; the watcher re-reads on fix.
+        } else if (sharedSerialized !== this.diskSharedSerialized) {
+          // The watcher can lag a `git merge`/`pull` past our debounce: writing now would rename over
+          // its result (conflict markers included), and the reload would then take it for our echo.
+          const updated = await updateSharedLayout(this.dbmlUri, this.diskSidecarText, layout);
+          this.currentLayout = applyViewState(updated.layout, extractViewState(this.currentLayout));
+          this.diskSidecarText = updated.text;
+          this.diskSharedSerialized = updated.text;
+          this.sidecarCorrupt = false;
           sharedChanged = true;
         }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        void vscode.window.showErrorMessage(`DBML Extension: failed to write layout file — ${message}`);
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      void vscode.window.showErrorMessage(`DBML Extension: failed to write layout file — ${message}`);
-    }
+    });
+    this.sharedWrites = sharedWrite;
+    await sharedWrite;
     await this.writeViewStateDelta();
     // Only a real shared-layout write flips the sidecar dirty/clean — refresh the Git panel's status
     // then (NOT on pure pan/zoom, which would spawn `git status` on every frame's debounced flush).
@@ -1346,11 +1415,17 @@ export class DiagramPanel {
     );
     const onDbmlFs = (uri: vscode.Uri) => {
       if (uri.toString() !== this.dbmlUri.toString()) return;
+      this.entryMissing = false;
       this.scheduleExternalReload(false);
     };
     // Create too: tools that save via temp file + rename only emit a create.
     dbmlWatcher.onDidChange(onDbmlFs);
     dbmlWatcher.onDidCreate(onDbmlFs);
+    dbmlWatcher.onDidDelete((uri) => {
+      if (uri.toString() !== this.dbmlUri.toString()) return;
+      this.entryMissing = true;
+      this.scheduleExternalReload(false);
+    });
 
     const layoutWatcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(parentUri, globLiteral(layoutName)),
@@ -1384,6 +1459,8 @@ export class DiagramPanel {
    */
   private scheduleExternalReload(sidecarTouched: boolean, bufferOnly = false): void {
     if (this.disposed) return;
+    // A hidden webview reloads from disk on its next hydrate; parsing here only wastes work.
+    if (!this.webviewPanel.visible) return;
     if (sidecarTouched) this.sidecarEventPending = true;
     if (!bufferOnly) this.scheduleGitStatus();
     if (this.schemaTimer) clearTimeout(this.schemaTimer);
@@ -1406,9 +1483,11 @@ export class DiagramPanel {
     await this.sendSchema({ skipIfUnchanged: true, abortIf: superseded });
     if (superseded()) return this.supersedeReload(sidecarTouched);
     if (!sidecarTouched) return;
+    const previousText = this.diskSidecarText;
     const text = await readSidecarText(this.dbmlUri);
     if (superseded()) return this.supersedeReload(sidecarTouched);
-    if (text === this.diskSidecarText) return; // our own write's echo, or no net change
+
+    if (text === previousText) return; // our own write's echo, or no net change
     // The webview is about to show the external layout; a queued write of the old one would
     // overwrite what just arrived on disk.
     this.cancelPendingPersist();

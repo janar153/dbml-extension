@@ -78,6 +78,11 @@ del diagrama: `git add -- <paths>` y `git commit -m <msg> -- <paths>` (el orden 
 `-m` antes de `--` para que no se interprete como pathspec). Confirma solo lo sucio.
 
 ### Revertir + Stash
+Las rutas se pasan a Git con `--literal-pathspecs`. Aplicar y Pop identifican el stash por
+SHA; el host consulta la lista actual para localizarlo y la refresca si ya no existe.
+Antes de escribir una resolución manual o automática se comprueban los marcadores del
+archivo y los identificadores de los objetos del índice. Si cambiaron, se recarga el estado.
+
 "Revertir cambios" abre un `<Modal>` de confirmación (botón `danger`) que avisa que
 **no se podrá deshacer** y ofrece *"Usar Stash en su lugar"*. Restore =
 `git checkout HEAD -- <paths>` sobre los archivos **trackeados** sucios (los

@@ -2,7 +2,7 @@
   "name": "dbml-extension",
   "displayName": "DBML Extension",
   "description": "Edit DBML with live entity relationship diagrams (ERDs). Import SQL or SQLite, explore foreign keys, and export SQL, TypeORM, SVG, PNG, or PDF.",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "publisher": "janar153",
   "icon": "docs/dbml-extension-icon.png",
   "engines": {
@@ -45,7 +45,7 @@
     "schema"
   ],
   "main": "./dist/extension/extension/extension.js",
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.31.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -328,14 +328,14 @@
     "vscode:prepublish": "pnpm run build"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^3.1.4",
+    "@dagrejs/dagre": "^3.1.5",
     "@dbml/core": "^13.1.1",
     "@vscode/codicons": "^0.0.46-24",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "pdf-lib": "^1.17.1",
     "preact": "^11.3.0",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -344,8 +344,8 @@
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }

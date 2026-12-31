@@ -60,7 +60,7 @@ suite('merge conflict detection (real git merge index)', () => {
       const root = await getRepoRoot(join(repo, RELPATH));
       expect(root).toBeTruthy();
       const stages = await getUnmergedStages(root!, RELPATH);
-      expect([...stages].sort((a, b) => a - b)).toEqual([1, 2, 3]);
+      expect([...stages.keys()].sort((a, b) => a - b)).toEqual([1, 2, 3]);
       const read = async (n: 1 | 2 | 3) => JSON.parse((await showStage(root!, n, RELPATH)) ?? '{}') as Layout;
       const { conflicts } = mergeThreeWay(await read(1), await read(2), await read(3));
       expect(conflicts).toHaveLength(count);

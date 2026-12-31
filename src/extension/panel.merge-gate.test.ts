@@ -68,6 +68,30 @@ describe('pending merge: the host refuses shared writes', () => {
 });
 
 describe('pending merge: changes made outside the diagram', () => {
+  it('refuses Apply when the index changed but the markers did not', async () => {
+    const { dir, git } = conflictedRepo();
+    const panel = await openPanel({ reuseDir: dir });
+    const markers = panel.readSidecar();
+    git('add', 'd.dbml.layout.json');
+    panel.mark();
+    await panel.web.receive({ type: 'merge:resolve', payload: { decisions: {} } });
+    await vi.waitFor(() => expect(panel.since('merge:begin')[0]?.payload).toMatchObject({ error: expect.any(String) }));
+    expect(panel.readSidecar()).toBe(markers);
+    expect(git('show', ':d.dbml.layout.json')).toBe(markers);
+  });
+
+  it('refuses Apply after an abort even before the watcher fires', async () => {
+    const { dir, git } = conflictedRepo();
+    const panel = await openPanel({ reuseDir: dir });
+    git('merge', '--abort');
+    const restored = panel.readSidecar();
+    panel.mark();
+    await panel.web.receive({ type: 'merge:resolve', payload: { decisions: { 'tables::public.a': 'theirs' } } });
+    await vi.waitFor(() => expect(panel.since('merge:done')).toHaveLength(1));
+    expect(panel.readSidecar()).toBe(restored);
+    expect(git('status', '--porcelain')).toBe('');
+  });
+
   it('ends merge mode and reloads when the merge is aborted in a terminal (F03)', async () => {
     const { dir, git } = conflictedRepo();
     const h = await openPanel({ reuseDir: dir });
@@ -102,16 +126,16 @@ describe('pending merge: changes made outside the diagram', () => {
     expect((c?.theirs as { x: number }).x).toBe(333);
   });
 
-  it('saves later edits after Apply resolved a merge whose sidecar had become invalid JSON (F30)', async () => {
+  it('preserves invalid external edits and resumes saving after resolution (F30)', async () => {
     const { dir } = conflictedRepo();
     const h = await openPanel({ reuseDir: dir });
     h.writeSidecar('{ "version": 1, "tables": {'); // "Accept both" in the text editor
-    await fake.fireFsEvent('change', h.sidecar);
-    await vi.waitFor(() => expect(fake.messages.some((m) => m.text.includes('not valid JSON'))).toBe(true));
     h.mark();
     await h.web.receive({ type: 'merge:resolve', payload: { decisions: { 'tables::public.a': 'theirs' } } });
     await vi.waitFor(() => expect(h.since('merge:done')).toHaveLength(1));
-    await fake.fireFsEvent('change', h.sidecar); // our own write's echo
+    expect(h.readSidecar()).toBe('{ "version": 1, "tables": {');
+    h.writeSidecar(sidecarText({ 'public.a': { x: 100, y: 0 } }));
+    await fake.fireFsEvent('change', h.sidecar);
     await settle(200);
     await h.web.receive(persistPayload(h, { 'public.a': { x: 777, y: 0 }, 'public.b': { x: 400, y: 0 } }));
     await vi.waitFor(() => expect(JSON.parse(h.readSidecar()).tables['public.a'].x).toBe(777));

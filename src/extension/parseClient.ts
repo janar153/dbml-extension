@@ -100,7 +100,12 @@ export function createParseClient(spawn: () => WorkerLike): ParseClient {
   let disposed = false;
 
   const settle = (job: Job, reply: ParseReply): void => {
-    job.resolve(latestId.get(job.channel) === job.id ? reply : null);
+    if (latestId.get(job.channel) !== job.id) {
+      job.resolve(null);
+      return;
+    }
+    latestId.delete(job.channel);
+    job.resolve(reply);
   };
 
   const ensureWorker = (): WorkerLike => {
@@ -134,7 +139,15 @@ export function createParseClient(spawn: () => WorkerLike): ParseClient {
     const job = next.value;
     pending.delete(job.channel);
     inFlight = job;
-    ensureWorker().postMessage({ ...job.request, id: job.id });
+    try {
+      ensureWorker().postMessage({ ...job.request, id: job.id });
+    } catch (err) {
+      worker?.terminate();
+      worker = null;
+      inFlight = null;
+      settle(job, crashReply(job, `DBML Extension parser worker failed to start: ${err instanceof Error ? err.message : String(err)}`));
+      pump();
+    }
   };
 
   const run = (request: ParseRequest, channel: ParseChannel): Promise<ParseReply | null> => {
@@ -168,6 +181,7 @@ export function createParseClient(spawn: () => WorkerLike): ParseClient {
       pending.clear();
       inFlight?.resolve(null);
       inFlight = null;
+      latestId.clear();
       const w = worker;
       worker = null;
       w?.terminate();

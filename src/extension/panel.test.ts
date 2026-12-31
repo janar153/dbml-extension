@@ -9,6 +9,7 @@ vi.mock('vscode', () => import('./testing/vscodeFake'));
 
 import { fake, Uri, type FakeWebviewPanel } from './testing/vscodeFake';
 import { DiagramPanel } from './panel';
+import * as parseService from './parseService';
 import type { Layout } from '../shared/types';
 
 /** Drives a real DiagramPanel (real fs, real parser) through the fake vscode surface. */
@@ -76,6 +77,38 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
+it('reuses unchanged imported schemas on reveal and reparses when an imported module changes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dddbml-hydrate-cache-'));
+  dirs.push(dir);
+  const entry = join(dir, 'd.dbml');
+  const module = join(dir, 'shared.dbml');
+  writeFileSync(entry, "use * from './shared'\nTable local { id int }\n");
+  writeFileSync(module, 'Table first_import { id int }\n');
+  const parse = vi.spyOn(parseService, 'parseRequest');
+  const h = await open({ reuseDir: dir });
+  expect(parse).toHaveBeenCalledTimes(1);
+
+  h.mark();
+  await h.web.setVisible(false);
+  await h.web.setVisible(true);
+  await h.web.receive({ type: 'ready' });
+  await vi.waitFor(() => expect(h.since('exporters:list')).toHaveLength(1));
+  expect(parse).toHaveBeenCalledTimes(1);
+
+  writeFileSync(module, 'Table second_import { id int }\n');
+  h.mark();
+  await h.web.setVisible(false);
+  await h.web.setVisible(true);
+  await h.web.receive({ type: 'ready' });
+  await vi.waitFor(() => expect(h.since('exporters:list')).toHaveLength(1));
+  expect(parse).toHaveBeenCalledTimes(2);
+  expect(h.since('schema:update').at(-1)?.payload).toMatchObject({
+    parseError: null,
+    schema: { tables: expect.arrayContaining([expect.objectContaining({ name: 'public.second_import' })]) },
+  });
+  parse.mockRestore();
+});
+
 it('renders a newly created module and reloads when that dependency changes', async () => {
   const h = await open({ dbml: "use * from './shared'\nTable local { id int }" });
   const dependency = Uri.file(join(h.dir, 'shared.dbml'));
@@ -117,6 +150,10 @@ describe('sidecar watcher echo guard (F01)', () => {
     h.mark();
     await fake.fireFsEvent('change', h.sidecar);
     await vi.waitFor(() => expect(tablesOf(h.since('layout:external-change').at(-1))['public.a']?.x).toBe(100));
+
+    await h.web.receive({ type: 'layout:persist', payload: { ...(loaded.payload as Layout), tables: { 'public.a': { x: 100, y: 0 }, 'public.b': { x: 450, y: 0 } } } });
+    await vi.waitFor(() => expect(h.readSidecar()).toContain('"x": 450'));
+    expect(h.readSidecar()).toContain('"x": 100');
   });
 
   it('still ignores the event its own write triggers', async () => {
@@ -164,6 +201,16 @@ describe('external reloads (watchers)', () => {
     await vi.waitFor(() => expect(h.since('schema:update')).toHaveLength(1), { timeout: 5000 });
   });
 
+  it('marks the diagram read-only when the entry .dbml is deleted', async () => {
+    const h = await open();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    rmSync(join(h.dir, 'd.dbml'));
+    await fake.fireFsEvent('delete', h.dbml);
+    await h.web.receive({ type: 'layout:persist', payload: { tables: { 'public.a': { x: 1, y: 1 } } } });
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('entry-missing'));
+    warning.mockRestore();
+  });
+
   it('drops a pending persist that an external change supersedes', async () => {
     const h = await open();
     const loaded = h.web.posted.find((m) => m.type === 'layout:loaded')!;
@@ -198,6 +245,28 @@ describe('git panel ops', () => {
     expect(git('status', '--porcelain', '--', 'd.dbml.layout.json')).toBe('?? d.dbml.layout.json\n');
   });
 
+  it('pops the selected stash after renumbering and refuses a disappeared stash', async () => {
+    const panel = await open();
+    const git = gitIn(panel.dir);
+    git('add', '-A'); git('commit', '-qm', 'base');
+    const file = join(panel.dir, 'd.dbml');
+    writeFileSync(file, `${DBML}\n// selected`);
+    git('stash', 'push', '-q');
+    const sha = git('rev-parse', 'stash').trim();
+    writeFileSync(file, `${DBML}\n// newer`);
+    git('stash', 'push', '-q');
+    const newer = git('rev-parse', 'stash');
+    panel.mark();
+    await panel.web.receive({ type: 'git:stashPop', payload: { sha } });
+    await vi.waitFor(() => expect(panel.since('git:opResult')).toHaveLength(1));
+    expect(readFileSync(file, 'utf8')).toContain('// selected');
+    expect(git('rev-parse', 'stash')).toBe(newer);
+    panel.mark();
+    await panel.web.receive({ type: 'git:stashApply', payload: { sha } });
+    await vi.waitFor(() => expect(panel.since('git:opResult')[0]?.payload).toMatchObject({ ok: false }));
+    expect(panel.since('git:stashes')[0]?.payload).toMatchObject({ stashes: [{ sha: newer.trim() }] });
+  });
+
   it('treats a stash pop that stops on a layout conflict as applied, and opens the merge', async () => {
     const h = await open();
     const git = gitIn(h.dir);
@@ -207,11 +276,21 @@ describe('git panel ops', () => {
     h.writeSidecar(sidecarText({ 'public.a': { x: 500, y: 0 }, 'public.b': { x: 400, y: 0 } }));
     git('commit', '-q', '-am', 'teammate moved a');
     h.mark();
-    await h.web.receive({ type: 'git:stashPop', payload: { ref: 'stash@{0}' } });
+    await h.web.receive({ type: 'git:stashPop', payload: { sha: git('rev-parse', 'stash').trim() } });
     await vi.waitFor(() => expect(h.since('git:opResult')).toHaveLength(1));
     expect((h.since('git:opResult')[0]!.payload as { ok: boolean }).ok).toBe(true);
     expect(h.since('merge:begin')).toHaveLength(1);
     expect(fake.messages.filter((m) => m.level === 'error')).toEqual([]);
+
+    const conflictedSidecar = h.readSidecar();
+    await h.web.setVisible(false);
+    await h.web.setVisible(true);
+    h.mark();
+    await h.web.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(h.since('merge:begin')).toHaveLength(1));
+    await h.web.receive({ type: 'layout:persist', payload: { tables: { 'public.a': { x: 700, y: 0 } } } });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(h.readSidecar()).toBe(conflictedSidecar);
   });
 
   it('refuses View diff while the working .dbml does not parse', async () => {
@@ -436,6 +515,20 @@ describe('Prune orphan layout entries (F23)', () => {
     fake.nextChoice = 'Prune';
     await h.panel.pruneOrphans();
     expect(JSON.parse(h.readSidecar()).tables).toEqual({ 'public.a': { x: 0, y: 0 }, 'public.b': { x: 400, y: 0 } });
+  });
+
+  it('keeps live relation layout and prunes orphan edge entries', async () => {
+    const liveRef = 'public.a(id)->public.b(id)';
+    const sidecar = JSON.parse(sidecarText({ 'public.a': { x: 0, y: 0 }, 'public.b': { x: 400, y: 0 } }));
+    sidecar.edges = { [liveRef]: { waypoints: [{ x: 10, y: 20 }] }, 'public.gone(id)->public.b(id)': { color: '#ff0000' } };
+    const h = await open({ dbml: `${DBML}\nRef: b.id > a.id\n`, sidecar: JSON.stringify(sidecar) });
+    fake.nextChoice = 'Prune';
+
+    await h.panel.pruneOrphans();
+
+    expect(JSON.parse(h.readSidecar()).edges).toEqual({ [liveRef]: { waypoints: [{ x: 10, y: 20 }] } });
+    expect(fake.messages.some((m) => m.level === 'warning' && m.text.includes('1 orphan edge'))).toBe(true);
+    expect(fake.messages.some((m) => m.level === 'info' && m.text.includes('1 orphan edge'))).toBe(true);
   });
 });
 

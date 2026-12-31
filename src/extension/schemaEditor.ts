@@ -235,8 +235,13 @@ export class SchemaEditor {
         void vscode.window.showWarningMessage(`DBML Extension: ${c.result.label} was not applied — VS Code rejected the edit.`);
         return null;
       }
-      if (!(await c.doc.save())) {
+      const save = c.doc.save();
+      const saveVersion = c.doc.version;
+      if (!(await save)) {
         void vscode.window.showWarningMessage(`DBML Extension: ${c.result.label} is in the editor but was not saved; the diagram updates when the file is saved.`);
+      } else if (c.doc.version !== saveVersion) {
+        void vscode.window.showWarningMessage(`DBML Extension: ${c.result.label} was not recorded — the .dbml changed while it was being saved; use Undo in the editor.`);
+        return null;
       }
       this.maybeWarnAutoSave();
       return c;

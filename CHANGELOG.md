@@ -2,7 +2,41 @@
 
 [GitHub repository](https://github.com/janar153/dbml-extension) · [Report an issue](https://github.com/janar153/dbml-extension/issues)
 
-## 2.0.3 — 2026-12-12
+## 2.0.4
+
+### Fixes and maintenance
+
+- Mark label truncation safe for emoji after verifying the PNG and clipboard export regression test.
+- Close the remaining layout and Git audit findings for disconnected-schema packing, merge ghost culling, literal watcher filenames, legacy view-state migration, and git virtual editors.
+- Restore the working schema before a layout merge replaces time travel, and skip external reload work while a diagram panel is hidden.
+- Keep Git overlays stable during external reloads, block edits across read-only canvas gestures, preserve diff navigation and ghosts, and fix keyboard, scrolling, zoom, and context-menu edge cases.
+- Prevent overlapping shared layout writes from losing the latest diagram changes, and block writes when the sidecar cannot be read safely.
+- Merge concurrent layout edits from separate VS Code windows under a cross-process sidecar lock.
+- Prune orphan edge layout entries alongside tables, groups, and labels.
+- Reuse a large diagram's last successful parse on reveal when its DBML and imported modules are unchanged.
+- Adopt the sidecar text actually loaded during external reloads so branch reverts cannot be mistaken for write echoes.
+- Re-post pending merge conflicts after a webview reload and keep conflicted sidecars protected from layout writes.
+- Exit merge mode when conflicts are resolved or aborted outside the diagram, and reject stale Apply attempts without staging aborted content.
+- Preserve edge routes, endpoint sides, ports, and colors when a DBML ref is rewritten in the opposite direction.
+- Block diff entry during time travel, including late host replies, so past layouts cannot become editable working state.
+- Prevent delayed auto-layout from overwriting table positions loaded during time-travel exits or disk reloads.
+- Keep edge ordering and resets keyed consistently with rendered edges, and discard legacy parser-ID sidecar entries.
+- Preserve cross-schema TableGroup membership and FK routing when a group is collapsed.
+- Keep edge bounds and collapsed-group placement aligned with the rows rendered in PK/FK-only view.
+- Preserve DBML default kinds in TypeORM exports, including SQL expressions, nulls, and quoted string values.
+- Open diagrams for the DBML file selected in the Explorer, independent of the active editor.
+- Place TypeORM one-to-one `@JoinColumn` on the structurally identified FK-holding entity.
+- Preserve DBML literal and SQL-expression defaults on TypeORM primary columns.
+- Preserve composite keys, relation targets/actions, nullable columns, and valid TypeScript names in TypeORM exports; warn on class-name collisions and unsupported PostgreSQL type suffixes.
+- Keep selected-scope relation warnings and export the historical schema shown during Git time travel.
+- Keep grouped layouts disjoint, protect async arrange and drag history, and include routed edges in canvas and export bounds.
+- Preserve editable edge routing across resets and gestures, and keep layout ordering deterministic across locales.
+- Preserve unsaved imported DBML modules in SQL exports and preserve SQLite `AUTOINCREMENT` during import.
+- Protect diagram undo from save-time edits and recover parser requests after synchronous worker failures.
+- Keep raster exports within canvas limits, disable edits when the entry DBML file is deleted, and refresh diagnostics when imported modules change.
+- Release completed parser document channels to avoid session-long memory growth.
+
+## 2.0.3
 
 ### Start from an existing database
 

@@ -86,3 +86,21 @@ it('saves the rendered ERD as a single PDF page sized to the SVG', async () => {
   expect(pdf.getPageCount()).toBe(1);
   expect(pdf.getPage(0).getSize()).toEqual({ width: 600, height: 300 });
 });
+
+it('exports SQL using unsaved imported module buffers shown in the diagram', async () => {
+  const dir = newDir();
+  await writeFile(join(dir, 'users.dbml'), 'Table users { id int [pk] }');
+  await writeFile(join(dir, 'd.dbml'), "use * from './users.dbml'\nTable orders { id int [pk] }");
+  const users = await fake.document(vscode.Uri.file(join(dir, 'users.dbml')));
+  users.edit('Table users {\n  id int [pk]\n  name varchar\n}');
+  const h = await openPanel({ reuseDir: dir });
+  const target = vscode.Uri.file(join(h.dir, 'unsaved-module.sql'));
+  vi.spyOn(vscode.window, 'showSaveDialog').mockResolvedValue(target);
+  await h.web.receive({
+    type: 'command:export',
+    payload: { formatId: 'postgres-sql', scope: 'all', selection: [], options: {} },
+  });
+  await vi.waitFor(() => expect(h.since('export:result')[0]?.payload).toMatchObject({ ok: true }));
+  const sql = await readFile(target.fsPath, 'utf8');
+  expect(sql).toContain('"name" varchar');
+});

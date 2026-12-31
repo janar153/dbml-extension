@@ -35,7 +35,7 @@ export const RECORDS_ROW_CAP = 200;
  */
 type ParseOutcome = { schema: Schema; error: null } | { schema: null; error: ParseError };
 
-export function parseDbml(source: string, project?: DbmlProject): ParseOutcome & { dependencies?: string[] } {
+export function parseDbml(source: string, project?: DbmlProject): ParseOutcome & { dependencies?: string[]; dependencySources?: Record<string, string | null> } {
   const dependencies = new Set<string>();
   try {
     const db = project
@@ -61,9 +61,9 @@ export function parseDbml(source: string, project?: DbmlProject): ParseOutcome &
     }
     if (model.name) schema.project = mapProject(source, model.name, model);
     if (model.diagramViews?.length) schema.diagramViews = model.diagramViews.map((v) => mapDiagramView(source, v));
-    return { schema, error: null, ...(project && { dependencies: [...dependencies] }) };
+    return { schema, error: null, ...(project && { dependencies: [...dependencies], dependencySources: project.dependencySources }) };
   } catch (err) {
-    return { schema: null, error: toParseError(err), ...(project && { dependencies: [...dependencies] }) };
+    return { schema: null, error: toParseError(err), ...(project && { dependencies: [...dependencies], dependencySources: project.dependencySources }) };
   }
 }
 

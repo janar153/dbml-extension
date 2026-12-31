@@ -25,6 +25,10 @@ describe('DBML project modules', () => {
       expect(result.schema?.tables.map((table) => table.name)).toEqual(['public.posts', 'public.users']);
       expect(result.schema?.refs).toHaveLength(1);
       expect(result.dependencies?.sort()).toEqual([publicModule, schemaFile]);
+      expect(result.dependencySources).toEqual({
+        [publicModule]: "reuse { table users } from './schema'",
+        [schemaFile]: 'Table users { id int [pk] }\nTable internal { id int }',
+      });
 
       rmSync(schemaFile);
       const missing = parseDbml(source, { entry, root });

@@ -93,6 +93,23 @@ describe('createParseClient', () => {
     expect(await p).toEqual({ ok: false, reason: expect.stringMatching(/exited/) });
   });
 
+  it('releases the queue after synchronous worker startup failure', async () => {
+    const workers: FakeWorker[] = [];
+    let attempts = 0;
+    const client = createParseClient(() => {
+      if (attempts++ === 0) throw new Error('startup failed');
+      const worker = new FakeWorker();
+      workers.push(worker);
+      return worker;
+    });
+    const first = client.parse('first');
+    expect((await first)?.error?.message).toMatch(/startup failed/);
+    const second = client.parse('second');
+    expect(workers).toHaveLength(1);
+    workers[0]!.reply();
+    expect((await second)?.error).toBeNull();
+  });
+
   it('dispose terminates the worker and releases waiting callers', async () => {
     const { client, workers } = setup();
     const p1 = client.parse('a');
@@ -101,5 +118,15 @@ describe('createParseClient', () => {
     expect(workers[0]!.terminated).toBe(true);
     expect(await p1).toBeNull();
     expect(await p2).toBeNull();
+  });
+
+  it('can reuse a channel after its completed request is forgotten', async () => {
+    const { client, workers } = setup();
+    const first = client.parse('first', 'closed-file');
+    workers[0]!.reply();
+    expect(await first).not.toBeNull();
+    const second = client.parse('reopened-file', 'closed-file');
+    workers[0]!.reply();
+    expect((await second)?.error).toBeNull();
   });
 });

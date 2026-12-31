@@ -16,7 +16,7 @@ const DBML = `
     user_id int [ref: > users.id] }
   Table audit { id int [pk] }
 `;
-const EDGE = 'public.orders::user_id|public.users::id';
+const EDGE = 'public.users::id|public.orders::user_id';
 
 function load(): void {
   const r = parseDbml(DBML);

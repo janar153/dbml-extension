@@ -28,3 +28,17 @@ it('reads only metadata and preserves composite keys without writing to the data
     expect(readdirSync(dir)).toEqual(['test.db']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+it('preserves SQLite AUTOINCREMENT through DBML import', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dbml-sqlite-'));
+  try {
+    const path = join(dir, 'test.db');
+    const db = new DatabaseSync(path);
+    db.exec('CREATE TABLE records (id INTEGER PRIMARY KEY AUTOINCREMENT, value TEXT)');
+    db.close();
+    const result = importSqlite(path);
+    if (!result.ok) throw Error(result.message);
+    expect(result.schema.tables[0]?.columns.find((column) => column.name === 'id')?.increment).toBe(true);
+    expect(result.dbml).toContain('[pk, increment]');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
